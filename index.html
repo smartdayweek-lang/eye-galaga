@@ -148,9 +148,11 @@
 </div>
 
 <div id="waveTag">WAVE 1 · 좌우 회피 운동</div>
-<div id="bombBar" style="pointer-events:auto; display:none; align-items:center; gap:8px;">
-  <span>눈 0.35초 꾹 감으면 폭탄!</span>
-  <button id="recenterBtn" style="border:0;border-radius:999px;padding:4px 10px;background:#38bdf8;color:#050816;font-weight:800;font-size:11px;cursor:pointer;">🎯 정면</button>
+<div id="bombBar" style="pointer-events:auto; display:none; align-items:center; gap:6px; flex-wrap:nowrap;">
+  <button class="sensBtn" data-sens="0.7" style="border:0;border-radius:999px;padding:4px 8px;background:rgba(148,163,184,0.22);color:#e2e8f0;font-weight:700;font-size:11px;cursor:pointer;">약</button>
+  <button class="sensBtn" data-sens="1.0" style="border:0;border-radius:999px;padding:4px 8px;background:#38bdf8;color:#050816;font-weight:800;font-size:11px;cursor:pointer;">보통</button>
+  <button class="sensBtn" data-sens="1.45" style="border:0;border-radius:999px;padding:4px 8px;background:rgba(148,163,184,0.22);color:#e2e8f0;font-weight:700;font-size:11px;cursor:pointer;">강</button>
+  <button id="recenterBtn" style="border:0;border-radius:999px;padding:4px 10px;background:#facc15;color:#050816;font-weight:800;font-size:11px;cursor:pointer;">🎯 정면</button>
 </div>
 
 <div id="camWrap">
@@ -164,7 +166,7 @@
 <!-- Start Screen -->
 <div class="overlay" id="startOverlay">
   <div class="card">
-    <div class="badge">v4 · 완전 무음 · 서버 전송 0 · 폰 안 실시간 인식</div>
+    <div class="badge">v5 · 완전 무음 · 서버 전송 0 · 폰 안 실시간 인식</div>
     <h1>🚀 눈동자 갤러그</h1>
     <p class="sub">내 시선이 곧 비행기!<br>장애물을 피하며 자연스럽게 안구 운동하세요.</p>
     <div class="rules">
@@ -244,11 +246,19 @@ let invuln = 0;
 // Player ship (tracks targetX, targetY smoothly)
 let player = { x: W / 2, y: H * 0.72, tx: W / 2, ty: H * 0.72 };
 let rawGaze = { x: 0.5, y: 0.5 };
-// More sensitive default span so even before/after subtle calibration the ship moves vividly!
+// More sensitive default span with smoothing buffers for silky zero-jump control
 let cal = { cx: 0.5, cy: 0.5, minX: 0.42, maxX: 0.58, minY: 0.44, maxY: 0.56 };
 let faceDetectedCount = 0;
 let lastDetectOk = false;
-let headFallback = { cx: 0.5, cy: 0.5 };
+let sensitivityMult = 1.0;
+const gazeBufX = [];
+const gazeBufY = [];
+const BUF_SIZE = 5;
+function median(arr) {
+  const s = [...arr].sort((a, b) => a - b);
+  return s[Math.floor(s.length / 2)];
+}
+let smoothGaze = { x: 0.5, y: 0.5 };
 
 // Blink detection
 let blinkStart = 0, blinkReady = true;
@@ -318,22 +328,25 @@ function computeGaze(lm) {
   const rMinY = Math.min(rTop.y, rBot.y), rMaxY = Math.max(rTop.y, rBot.y);
   const lMinY = Math.min(lTop.y, lBot.y), lMaxY = Math.max(lTop.y, lBot.y);
 
+  // Stabilized vertical gaze: normalize iris vertical offset by EYE WIDTH (not squashed eyelid height!)
+  // so looking down slightly never collapses the denominator!
+  const rMidY = (r1.y + r2.y) / 2;
+  const lMidY = (l1.y + l2.y) / 2;
+  const rW = Math.hypot(r2.x - r1.x, r2.y - r1.y);
+  const rH = Math.hypot(rBot.x - rTop.x, rBot.y - rTop.y);
+  const lW = Math.hypot(l2.x - l1.x, l2.y - l1.y);
+  const lH = Math.hypot(lBot.x - lTop.x, lBot.y - lTop.y);
+
   const rx = (rIris.x - rMinX) / Math.max(0.005, rMaxX - rMinX);
   const lx = (lIris.x - lMinX) / Math.max(0.005, lMaxX - lMinX);
-  const ry = (rIris.y - rMinY) / Math.max(0.005, rMaxY - rMinY);
-  const ly = (lIris.y - lMinY) / Math.max(0.005, lMaxY - lMinY);
+  const ry = 0.5 + (rIris.y - rMidY) / Math.max(0.008, rW * 0.55);
+  const ly = 0.5 + (lIris.y - lMidY) / Math.max(0.008, lW * 0.55);
 
-  // Clamp individual ratios to sane eye range [0..1]
   const crx = Math.max(0, Math.min(1, rx));
   const clx = Math.max(0, Math.min(1, lx));
   const cry = Math.max(0, Math.min(1, ry));
   const cly = Math.max(0, Math.min(1, ly));
 
-  // Eye Aspect Ratio for intentional long-blink bomb trigger
-  const rW = Math.hypot(r2.x - r1.x, r2.y - r1.y);
-  const rH = Math.hypot(rBot.x - rTop.x, rBot.y - rTop.y);
-  const lW = Math.hypot(l2.x - l1.x, l2.y - l1.y);
-  const lH = Math.hypot(lBot.x - lTop.x, lBot.y - lTop.y);
   const ear = (rH / Math.max(0.001, rW) + lH / Math.max(0.001, lW)) / 2;
 
   // Mirror X for natural selfie view (look left on screen -> plane goes left)
@@ -341,11 +354,19 @@ function computeGaze(lm) {
 }
 
 function mapGazeToScreen(gx, gy) {
-  // Generous dynamic span with floor so small iris shifts move the fighter across the entire screen
-  const spanX = Math.max(0.055, Math.min(0.22, (cal.maxX - cal.minX) * 0.72));
-  const spanY = Math.max(0.050, Math.min(0.20, (cal.maxY - cal.minY) * 0.72));
-  const nx = 0.5 + (gx - cal.cx) / spanX;
-  const ny = 0.5 + (gy - cal.cy) / spanY;
+  const baseSpanX = Math.max(0.065, Math.min(0.24, (cal.maxX - cal.minX) * 0.85));
+  const baseSpanY = Math.max(0.060, Math.min(0.22, (cal.maxY - cal.minY) * 0.85));
+  const spanX = baseSpanX / sensitivityMult;
+  const spanY = baseSpanY / sensitivityMult;
+
+  // Small dead-zone around center stops micro-jitter when staring straight
+  let dx = gx - cal.cx;
+  let dy = gy - cal.cy;
+  if (Math.abs(dx) < 0.008) dx = 0;
+  if (Math.abs(dy) < 0.008) dy = 0;
+
+  const nx = 0.5 + dx / spanX;
+  const ny = 0.5 + dy / spanY;
   const clampedX = Math.max(0.06, Math.min(0.94, nx));
   const clampedY = Math.max(0.14, Math.min(0.88, ny));
   return { x: clampedX * W, y: clampedY * H, nx: clampedX, ny: clampedY };
@@ -375,17 +396,35 @@ function processCamera() {
 
     faceDetectedCount++;
     lastDetectOk = true;
-    rawGaze.x = g.x; rawGaze.y = g.y;
-    const mapped = mapGazeToScreen(g.x, g.y);
+
+    // Freeze gaze updates while blinking so eyelids closing never cause sudden jumps!
+    const isBlinking = g.ear < 0.19;
+    if (!isBlinking) {
+      gazeBufX.push(g.x);
+      gazeBufY.push(g.y);
+      if (gazeBufX.length > BUF_SIZE) gazeBufX.shift();
+      if (gazeBufY.length > BUF_SIZE) gazeBufY.shift();
+      const medX = median(gazeBufX);
+      const medY = median(gazeBufY);
+      // Gentle EMA smoothing on top of median filter
+      smoothGaze.x += (medX - smoothGaze.x) * 0.38;
+      smoothGaze.y += (medY - smoothGaze.y) * 0.38;
+      rawGaze.x = smoothGaze.x;
+      rawGaze.y = smoothGaze.y;
+    }
+
+    const mapped = mapGazeToScreen(rawGaze.x, rawGaze.y);
     eyeDot.style.left = (mapped.nx * 100) + "%";
     eyeDot.style.top = (mapped.ny * 100) + "%";
-    eyeDot.style.background = "#4ade80";
-    faceStatus.style.color = "#4ade80";
-    faceStatus.textContent = `얼굴 OK ${Math.round(mapped.nx * 100)},${Math.round(mapped.ny * 100)}`;
+    eyeDot.style.background = isBlinking ? "#facc15" : "#4ade80";
+    faceStatus.style.color = isBlinking ? "#facc15" : "#4ade80";
+    faceStatus.textContent = isBlinking ? "깜빡임 감지" : `얼굴 OK ${Math.round(mapped.nx * 100)},${Math.round(mapped.ny * 100)}`;
 
     if (mode === "playing") {
-      player.tx = mapped.x;
-      player.ty = mapped.y;
+      if (!isBlinking) {
+        player.tx = mapped.x;
+        player.ty = mapped.y;
+      }
 
       // Long blink (>0.34s) triggers bomb
       const now = performance.now();
@@ -583,10 +622,18 @@ function loop(now) {
     setWave(elapsed);
     if (invuln > 0) invuln -= dt;
 
-    // Smooth anti-jitter follow
-    const smooth = inputMode === "cam" ? 0.14 : 0.25;
-    player.x += (player.tx - player.x) * smooth;
-    player.y += (player.ty - player.y) * smooth;
+    // Smooth anti-jitter follow with max speed cap so ship NEVER teleports wildly!
+    const smooth = inputMode === "cam" ? 0.11 : 0.25;
+    let stepX = (player.tx - player.x) * smooth;
+    let stepY = (player.ty - player.y) * smooth;
+    const maxStep = inputMode === "cam" ? 18 : 60;
+    const distStep = Math.hypot(stepX, stepY);
+    if (distStep > maxStep) {
+      stepX = (stepX / distStep) * maxStep;
+      stepY = (stepY / distStep) * maxStep;
+    }
+    player.x += stepX;
+    player.y += stepY;
 
     // Auto-fire silent lasers
     fireTimer += dt;
@@ -778,6 +825,18 @@ document.getElementById("startTouchBtn").addEventListener("click", () => {
 });
 
 document.getElementById("retryBtn").addEventListener("click", () => startGame());
+document.querySelectorAll(".sensBtn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    sensitivityMult = Number(btn.dataset.sens);
+    document.querySelectorAll(".sensBtn").forEach(b => {
+      const active = b === btn;
+      b.style.background = active ? "#38bdf8" : "rgba(148,163,184,0.22)";
+      b.style.color = active ? "#050816" : "#e2e8f0";
+    });
+    faceStatus.textContent = `감도: ${btn.textContent}`;
+  });
+});
+
 document.getElementById("recenterBtn").addEventListener("click", () => {
   cal.cx = rawGaze.x;
   cal.cy = rawGaze.y;
