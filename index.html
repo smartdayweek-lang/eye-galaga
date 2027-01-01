@@ -161,7 +161,7 @@
 
 <div class="overlay" id="startOverlay">
   <div class="card">
-    <div class="badge">v7 · 360° 중앙 포탑 · 진짜 쳐다본 적만 격추!</div>
+    <div class="badge">v8 · 상단 카메라 자동보정 · 360° 중앙 포탑</div>
     <h1>🚀 눈동자 갤러그</h1>
     <p class="sub">비행기는 정중앙에 고정!<br>상·하·좌·우·대각선 사방에서 오는 적을 눈으로 노려보세요.</p>
     <div class="rules">
@@ -241,7 +241,8 @@ let turretAngle = -Math.PI / 2;
 let gazeScreen = { x: CX, y: CY };
 let rawGaze = { x: 0.5, y: 0.5 };
 let smoothGaze = { x: 0.5, y: 0.5 };
-let cal = { cx: 0.5, cy: 0.5, minX: 0.42, maxX: 0.58, minY: 0.44, maxY: 0.56 };
+let cal = { cx: 0.5, cy: 0.5, minX: 0.42, maxX: 0.58, minY: 0.45, maxY: 0.55 };
+let autoRange = { minX: 0.46, maxX: 0.54, minY: 0.47, maxY: 0.53 };
 let sensitivityMult = 1.0;
 
 const gazeBufX = [], gazeBufY = [];
@@ -307,28 +308,69 @@ function computeGaze(lm) {
 
   const rx = (rIris.x - rMinX) / Math.max(0.005, rMaxX - rMinX);
   const lx = (lIris.x - lMinX) / Math.max(0.005, lMaxX - lMinX);
-  const ry = 0.5 + (rIris.y - rMidY) / Math.max(0.008, rW * 0.55);
-  const ly = 0.5 + (lIris.y - lMidY) / Math.max(0.008, lW * 0.55);
+  const ry = 0.5 + (rIris.y - rMidY) / Math.max(0.008, rW * 0.50);
+  const ly = 0.5 + (lIris.y - lMidY) / Math.max(0.008, lW * 0.50);
 
   const crx = Math.max(0, Math.min(1, rx));
   const clx = Math.max(0, Math.min(1, lx));
   const cry = Math.max(0, Math.min(1, ry));
   const cly = Math.max(0, Math.min(1, ly));
+
+  const eyeX = 1 - (crx + clx) / 2;
+  const eyeY = (cry + cly) / 2;
+
+  // Subtle head yaw/pitch estimate (nose tip relative to face bounds) to fuse with iris!
+  // Compensates for portrait top-camera parallax when naturally glancing across 8 directions.
+  const nose = lm[1], fLeft = lm[234], fRight = lm[454], fTop = lm[10], fBot = lm[152];
+  const fMinX = Math.min(fLeft.x, fRight.x), fMaxX = Math.max(fLeft.x, fRight.x);
+  const fMinY = Math.min(fTop.y, fBot.y), fMaxY = Math.max(fTop.y, fBot.y);
+  const headX = 1 - Math.max(0, Math.min(1, (nose.x - fMinX) / Math.max(0.05, fMaxX - fMinX)));
+  const headY = Math.max(0, Math.min(1, (nose.y - fMinY) / Math.max(0.05, fMaxY - fMinY)));
+
   const ear = (rH / Math.max(0.001, rW) + lH / Math.max(0.001, lW)) / 2;
 
-  return { x: 1 - (crx + clx) / 2, y: (cry + cly) / 2, ear };
+  // Fuse: 75% iris + 25% subtle head direction
+  return { x: eyeX * 0.75 + headX * 0.25, y: eyeY * 0.75 + headY * 0.25, ear };
+}
+
+function getDirLabel(nx, ny) {
+  const dx = nx - 0.5, dy = ny - 0.5;
+  if (Math.hypot(dx, dy) < 0.12) return "● 정면";
+  const a = Math.atan2(dy, dx) * 180 / Math.PI;
+  if (a >= -22.5 && a < 22.5) return "→ 오른쪽";
+  if (a >= 22.5 && a < 67.5) return "↘ 우하";
+  if (a >= 67.5 && a < 112.5) return "↓ 아래";
+  if (a >= 112.5 && a < 157.5) return "↙ 좌하";
+  if (a >= -67.5 && a < -22.5) return "↗ 우상";
+  if (a >= -112.5 && a < -67.5) return "↑ 위";
+  if (a >= -157.5 && a < -112.5) return "↖ 좌상";
+  return "← 왼쪽";
 }
 
 function mapGazeToScreen(gx, gy) {
-  const baseSpanX = Math.max(0.065, Math.min(0.24, (cal.maxX - cal.minX) * 0.85));
-  const baseSpanY = Math.max(0.060, Math.min(0.22, (cal.maxY - cal.minY) * 0.85));
+  // Auto-expand observed range smoothly during play (fixes top-camera tilt automatically!)
+  if (mode === "playing") {
+    if (gx < autoRange.minX) autoRange.minX += (gx - autoRange.minX) * 0.25;
+    if (gx > autoRange.maxX) autoRange.maxX += (gx - autoRange.maxX) * 0.25;
+    if (gy < autoRange.minY) autoRange.minY += (gy - autoRange.minY) * 0.25;
+    if (gy > autoRange.maxY) autoRange.maxY += (gy - autoRange.maxY) * 0.25;
+  }
+
+  const effMinX = Math.min(cal.minX, autoRange.minX);
+  const effMaxX = Math.max(cal.maxX, autoRange.maxX);
+  const effMinY = Math.min(cal.minY, autoRange.minY);
+  const effMaxY = Math.max(cal.maxY, autoRange.maxY);
+
+  const baseSpanX = Math.max(0.060, Math.min(0.24, (effMaxX - effMinX) * 0.85));
+  // Portrait top-camera Y boost (~1.55x more responsive vertically!)
+  const baseSpanY = Math.max(0.042, Math.min(0.18, (effMaxY - effMinY) * 0.72));
   const spanX = baseSpanX / sensitivityMult;
-  const spanY = baseSpanY / sensitivityMult;
+  const spanY = baseSpanY / (sensitivityMult * 1.35);
 
   let dx = gx - cal.cx;
   let dy = gy - cal.cy;
-  if (Math.abs(dx) < 0.010) dx = 0;
-  if (Math.abs(dy) < 0.010) dy = 0;
+  if (Math.abs(dx) < 0.008) dx = 0;
+  if (Math.abs(dy) < 0.007) dy = 0;
 
   const nx = Math.max(0.04, Math.min(0.96, 0.5 + dx / spanX));
   const ny = Math.max(0.08, Math.min(0.92, 0.5 + dy / spanY));
@@ -367,7 +409,7 @@ function processCamera() {
     eyeDot.style.top = (mapped.ny * 100) + "%";
     eyeDot.style.background = isBlinking ? "#facc15" : "#4ade80";
     faceStatus.style.color = isBlinking ? "#facc15" : "#4ade80";
-    faceStatus.textContent = isBlinking ? "깜빡임 감지" : `얼굴 OK ${Math.round(mapped.nx * 100)},${Math.round(mapped.ny * 100)}`;
+    faceStatus.textContent = isBlinking ? "깜빡임 감지" : getDirLabel(mapped.nx, mapped.ny);
 
     if (mode === "playing") {
       if (!isBlinking) {
@@ -802,8 +844,12 @@ document.querySelectorAll(".sensBtn").forEach(btn => {
 
 document.getElementById("recenterBtn").addEventListener("click", () => {
   cal.cx = rawGaze.x; cal.cy = rawGaze.y;
+  autoRange = {
+    minX: rawGaze.x - 0.04, maxX: rawGaze.x + 0.04,
+    minY: rawGaze.y - 0.03, maxY: rawGaze.y + 0.03
+  };
   gazeScreen.x = CX; gazeScreen.y = CY;
-  faceStatus.textContent = "정면 재설정 완료!";
+  faceStatus.textContent = "정면·각도 재설정!";
 });
 
 document.getElementById("retryBtn").addEventListener("click", () => startGame());
