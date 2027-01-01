@@ -148,11 +148,12 @@
 </div>
 
 <div id="waveTag">WAVE 1 · 좌우 회피 운동</div>
-<div id="bombBar" style="pointer-events:auto; display:none; align-items:center; gap:6px; flex-wrap:nowrap;">
-  <button class="sensBtn" data-sens="0.7" style="border:0;border-radius:999px;padding:4px 8px;background:rgba(148,163,184,0.22);color:#e2e8f0;font-weight:700;font-size:11px;cursor:pointer;">약</button>
-  <button class="sensBtn" data-sens="1.0" style="border:0;border-radius:999px;padding:4px 8px;background:#38bdf8;color:#050816;font-weight:800;font-size:11px;cursor:pointer;">보통</button>
-  <button class="sensBtn" data-sens="1.45" style="border:0;border-radius:999px;padding:4px 8px;background:rgba(148,163,184,0.22);color:#e2e8f0;font-weight:700;font-size:11px;cursor:pointer;">강</button>
-  <button id="recenterBtn" style="border:0;border-radius:999px;padding:4px 10px;background:#facc15;color:#050816;font-weight:800;font-size:11px;cursor:pointer;">🎯 정면</button>
+<div id="bombBar" style="pointer-events:auto; display:none; align-items:center; gap:5px; flex-wrap:nowrap;">
+  <button id="modeBtn" style="border:0;border-radius:999px;padding:4px 9px;background:#facc15;color:#050816;font-weight:800;font-size:11px;cursor:pointer;">🎯 락온</button>
+  <button class="sensBtn" data-sens="0.7" style="border:0;border-radius:999px;padding:4px 7px;background:rgba(148,163,184,0.22);color:#e2e8f0;font-weight:700;font-size:11px;cursor:pointer;">약</button>
+  <button class="sensBtn" data-sens="1.0" style="border:0;border-radius:999px;padding:4px 7px;background:#38bdf8;color:#050816;font-weight:800;font-size:11px;cursor:pointer;">보통</button>
+  <button class="sensBtn" data-sens="1.45" style="border:0;border-radius:999px;padding:4px 7px;background:rgba(148,163,184,0.22);color:#e2e8f0;font-weight:700;font-size:11px;cursor:pointer;">강</button>
+  <button id="recenterBtn" style="border:0;border-radius:999px;padding:4px 8px;background:rgba(255,255,255,0.2);color:#fff;font-weight:800;font-size:11px;cursor:pointer;">정면</button>
 </div>
 
 <div id="camWrap">
@@ -166,7 +167,7 @@
 <!-- Start Screen -->
 <div class="overlay" id="startOverlay">
   <div class="card">
-    <div class="badge">v5 · 완전 무음 · 서버 전송 0 · 폰 안 실시간 인식</div>
+    <div class="badge">v6 · 스마트 타깃 락온 · 완전 무음 · 서버 전송 0</div>
     <h1>🚀 눈동자 갤러그</h1>
     <p class="sub">내 시선이 곧 비행기!<br>장애물을 피하며 자연스럽게 안구 운동하세요.</p>
     <div class="rules">
@@ -251,6 +252,9 @@ let cal = { cx: 0.5, cy: 0.5, minX: 0.42, maxX: 0.58, minY: 0.44, maxY: 0.56 };
 let faceDetectedCount = 0;
 let lastDetectOk = false;
 let sensitivityMult = 1.0;
+let controlMode = "lockon"; // "lockon" (magnetic target snap) | "free" (direct gaze)
+let gazeScreen = { x: W / 2, y: H * 0.45 };
+let lockedEnemy = null;
 const gazeBufX = [];
 const gazeBufY = [];
 const BUF_SIZE = 5;
@@ -422,8 +426,12 @@ function processCamera() {
 
     if (mode === "playing") {
       if (!isBlinking) {
-        player.tx = mapped.x;
-        player.ty = mapped.y;
+        gazeScreen.x = mapped.x;
+        gazeScreen.y = mapped.y;
+        if (controlMode === "free") {
+          player.tx = mapped.x;
+          player.ty = mapped.y;
+        }
       }
 
       // Long blink (>0.34s) triggers bomb
@@ -622,11 +630,35 @@ function loop(now) {
     setWave(elapsed);
     if (invuln > 0) invuln -= dt;
 
+    // Smart Magnetic Target Lock-On: snap fighter smoothly underneath the enemy nearest to your gaze!
+    lockedEnemy = null;
+    if (controlMode === "lockon" && enemies.length > 0) {
+      let bestDist = Infinity;
+      const snapRadius = Math.min(W, H) * 0.62;
+      for (const e of enemies) {
+        const d = Math.hypot(e.x - gazeScreen.x, e.y - gazeScreen.y);
+        if (d < bestDist && d < snapRadius) {
+          bestDist = d;
+          lockedEnemy = e;
+        }
+      }
+      if (!lockedEnemy) {
+        for (const e of enemies) {
+          const d = Math.hypot(e.x - gazeScreen.x, e.y - gazeScreen.y);
+          if (d < bestDist) { bestDist = d; lockedEnemy = e; }
+        }
+      }
+      if (lockedEnemy) {
+        player.tx = Math.max(30, Math.min(W - 30, lockedEnemy.x));
+        player.ty = Math.max(H * 0.35, Math.min(H * 0.85, Math.max(lockedEnemy.y + 150, H * 0.68)));
+      }
+    }
+
     // Smooth anti-jitter follow with max speed cap so ship NEVER teleports wildly!
-    const smooth = inputMode === "cam" ? 0.11 : 0.25;
+    const smooth = inputMode === "cam" ? (controlMode === "lockon" ? 0.14 : 0.11) : 0.25;
     let stepX = (player.tx - player.x) * smooth;
     let stepY = (player.ty - player.y) * smooth;
-    const maxStep = inputMode === "cam" ? 18 : 60;
+    const maxStep = inputMode === "cam" ? 20 : 60;
     const distStep = Math.hypot(stepX, stepY);
     if (distStep > maxStep) {
       stepX = (stepX / distStep) * maxStep;
@@ -651,12 +683,41 @@ function loop(now) {
       spawnEnemy();
     }
 
-    // Subtle gaze crosshair ring around ship
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.28)";
-    ctx.lineWidth = 1.5;
+    // Subtle gaze crosshair ring (shows roughly where your eyes are looking)
+    ctx.strokeStyle = controlMode === "lockon" ? "rgba(250, 204, 21, 0.36)" : "rgba(56, 189, 248, 0.32)";
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(player.tx, player.ty, 28, 0, Math.PI * 2);
+    ctx.arc(gazeScreen.x, gazeScreen.y, 24, 0, Math.PI * 2);
     ctx.stroke();
+
+    // Draw golden dashed lock-on beam & corner brackets on the locked enemy!
+    if (lockedEnemy) {
+      ctx.save();
+      ctx.setLineDash([6, 6]);
+      ctx.strokeStyle = "rgba(250, 204, 21, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(player.x, player.y - 22);
+      ctx.lineTo(lockedEnemy.x, lockedEnemy.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const rr = lockedEnemy.r + 12;
+      ctx.translate(lockedEnemy.x, lockedEnemy.y);
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 3;
+      const bLen = 10;
+      for (const sx of [-1, 1]) {
+        for (const sy of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(sx * rr, sy * (rr - bLen));
+          ctx.lineTo(sx * rr, sy * rr);
+          ctx.lineTo(sx * (rr - bLen), sy * rr);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
 
     // Bullets
     ctx.fillStyle = "#38bdf8";
@@ -760,8 +821,12 @@ requestAnimationFrame(loop);
 // Touch / mouse fallback control
 function setPointer(clientX, clientY) {
   if (inputMode === "touch" && mode === "playing") {
-    player.tx = Math.max(24, Math.min(W - 24, clientX));
-    player.ty = Math.max(70, Math.min(H - 60, clientY));
+    gazeScreen.x = Math.max(24, Math.min(W - 24, clientX));
+    gazeScreen.y = Math.max(70, Math.min(H - 60, clientY));
+    if (controlMode === "free") {
+      player.tx = gazeScreen.x;
+      player.ty = gazeScreen.y;
+    }
   }
 }
 canvas.addEventListener("pointermove", e => setPointer(e.clientX, e.clientY));
@@ -825,6 +890,22 @@ document.getElementById("startTouchBtn").addEventListener("click", () => {
 });
 
 document.getElementById("retryBtn").addEventListener("click", () => startGame());
+document.getElementById("modeBtn").addEventListener("click", (e) => {
+  controlMode = controlMode === "lockon" ? "free" : "lockon";
+  const btn = e.currentTarget;
+  if (controlMode === "lockon") {
+    btn.textContent = "🎯 락온";
+    btn.style.background = "#facc15";
+    btn.style.color = "#050816";
+    faceStatus.textContent = "스마트 락온 모드";
+  } else {
+    btn.textContent = "✈️ 자유";
+    btn.style.background = "#38bdf8";
+    btn.style.color = "#050816";
+    faceStatus.textContent = "자유 추적 모드";
+  }
+});
+
 document.querySelectorAll(".sensBtn").forEach(btn => {
   btn.addEventListener("click", () => {
     sensitivityMult = Number(btn.dataset.sens);
