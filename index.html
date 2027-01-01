@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>눈동자 갤러그 — 무음 안구 운동 게임</title>
+<style>
+  :root {
+    --bg: #050816;
+    --panel: rgba(12, 20, 44, 0.88);
+    --accent: #38bdf8;
+    --gold: #facc15;
+    --green: #4ade80;
+    --red: #fb7185;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Noto Sans KR", sans-serif;
+    touch-action: none;
+  }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+  /* Tiny mirrored camera preview in corner */
+  #camWrap {
+    position: fixed; top: calc(env(safe-area-inset-top, 0px) + 56px); right: 12px;
+    width: 96px; height: 128px; border-radius: 14px; overflow: hidden;
+    border: 2px solid rgba(56, 189, 248, 0.55); background: #000;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5); z-index: 10; display: none;
+  }
+  #webcam { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+  #eyeDot {
+    position: absolute; width: 10px; height: 10px; border-radius: 50%;
+    background: var(--green); box-shadow: 0 0 10px var(--green);
+    transform: translate(-50%, -50%); left: 50%; top: 50%; pointer-events: none;
+  }
+
+  /* Minimal HUD */
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0;
+    padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 8px;
+    display: flex; align-items: center; justify-content: space-between;
+    font-weight: 700; font-size: 14px; z-index: 15; pointer-events: none;
+  }
+  .pill {
+    background: rgba(12, 20, 44, 0.72); border: 1px solid rgba(148, 163, 184, 0.25);
+    padding: 6px 12px; border-radius: 999px; backdrop-filter: blur(8px);
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  #waveTag {
+    position: fixed; top: calc(env(safe-area-inset-top, 0px) + 52px); left: 12px;
+    font-size: 12px; font-weight: 700; color: var(--gold);
+    background: rgba(12, 20, 44, 0.72); border: 1px solid rgba(250, 204, 21, 0.35);
+    padding: 5px 10px; border-radius: 999px; z-index: 15; display: none;
+  }
+  #bombBar {
+    position: fixed; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); left: 50%;
+    transform: translateX(-50%); z-index: 15; display: none;
+    background: rgba(12, 20, 44, 0.78); border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 999px; padding: 6px 14px; font-size: 12px; color: #e2e8f0;
+    pointer-events: none; white-space: nowrap;
+  }
+
+  /* Overlay screens */
+  .overlay {
+    position: fixed; inset: 0; z-index: 30;
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px; background: radial-gradient(circle at 50% 35%, rgba(30, 58, 138, 0.45), rgba(5, 8, 22, 0.94));
+    backdrop-filter: blur(6px);
+  }
+  .card {
+    width: 100%; max-width: 400px; background: var(--panel);
+    border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 24px;
+    padding: 24px 22px; text-align: center;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  }
+  h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: -0.02em; }
+  .sub { margin: 0 0 18px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+  .badge {
+    display: inline-block; padding: 4px 10px; border-radius: 999px;
+    background: rgba(74, 222, 128, 0.16); color: var(--green);
+    font-size: 12px; font-weight: 700; margin-bottom: 10px;
+  }
+  .rules {
+    text-align: left; background: rgba(2, 6, 23, 0.55); border-radius: 16px;
+    padding: 12px 14px; margin-bottom: 18px; font-size: 13px; line-height: 1.65; color: #cbd5e1;
+  }
+  .btn {
+    width: 100%; border: 0; border-radius: 16px; padding: 15px 18px;
+    font-size: 16px; font-weight: 800; cursor: pointer;
+    transition: transform 0.1s ease, opacity 0.2s ease;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary { background: linear-gradient(135deg, #38bdf8, #2563eb); color: #fff; margin-bottom: 10px; }
+  .btn-secondary { background: rgba(148, 163, 184, 0.18); color: #e2e8f0; font-size: 14px; font-weight: 700; }
+  .status { margin-top: 12px; font-size: 12px; color: var(--gold); min-height: 18px; line-height: 1.4; }
+
+  /* Calibration target dot */
+  #calScreen {
+    position: fixed; inset: 0; z-index: 40; display: none;
+    background: rgba(5, 8, 22, 0.92);
+  }
+  #calText {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    text-align: center; pointer-events: none; width: 82%;
+  }
+  #calText h2 { margin: 0 0 8px; font-size: 22px; color: var(--gold); }
+  #calText p { margin: 0; font-size: 14px; color: #cbd5e1; }
+  #calDot {
+    position: fixed; width: 42px; height: 42px; border-radius: 50%;
+    background: var(--gold); border: 4px solid #fff;
+    box-shadow: 0 0 28px rgba(250, 204, 21, 0.95);
+    transform: translate(-50%, -50%); transition: left 0.35s ease, top 0.35s ease;
+  }
+  #calRing {
+    position: fixed; width: 70px; height: 70px; border-radius: 50%;
+    border: 3px solid rgba(56, 189, 248, 0.8);
+    transform: translate(-50%, -50%); pointer-events: none;
+    transition: left 0.35s ease, top 0.35s ease;
+    animation: pulse 0.9s infinite alternate;
+  }
+  @keyframes pulse { from { transform: translate(-50%, -50%) scale(0.9); } to { transform: translate(-50%, -50%) scale(1.18); } }
+
+  /* Flash feedback for blink bomb */
+  #flash {
+    position: fixed; inset: 0; background: #fff; opacity: 0;
+    pointer-events: none; z-index: 25; transition: opacity 0.18s ease-out;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div class="pill">점수 <span id="score">0</span></div>
+  <div class="pill" id="lives">❤️❤️❤️</div>
+  <div class="pill">💥 <span id="bombs">2</span></div>
+</div>
+
+<div id="waveTag">WAVE 1 · 좌우 회피 운동</div>
+<div id="bombBar">눈을 0.35초 꾹 감으면 폭탄! (무음 모드)</div>
+
+<div id="camWrap">
+  <video id="webcam" autoplay playsinline muted></video>
+  <div id="eyeDot"></div>
+</div>
+
+<div id="flash"></div>
+
+<!-- Start Screen -->
+<div class="overlay" id="startOverlay">
+  <div class="card">
+    <div class="badge">완전 무음 · 서버 전송 0 · 폰 안 실시간 인식</div>
+    <h1>🚀 눈동자 갤러그</h1>
+    <p class="sub">내 시선이 곧 비행기!<br>장애물을 피하며 자연스럽게 안구 운동하세요.</p>
+    <div class="rules">
+      · <b>좌·우·상·하 보기</b> → 비행기가 그곳으로 이동<br>
+      · <b>웨이브 1~4</b> → 수평 · 수직 · 회전 · 원근 초점<br>
+      · <b>눈 꾹 감았다 뜨기</b> → 화면 전체 폭탄!<br>
+      · <b>카메라 영상</b>은 폰 밖으로 전송되지 않아요.
+    </div>
+    <button class="btn btn-primary" id="startCamBtn">📷 전면 카메라로 시작하기</button>
+    <button class="btn btn-secondary" id="startTouchBtn">터치/마우스로 먼저 체험하기</button>
+    <div class="status" id="statusMsg"></div>
+  </div>
+</div>
+
+<!-- Calibration Screen -->
+<div id="calScreen">
+  <div id="calText">
+    <h2 id="calTitle">시선 보정 (1/5)</h2>
+    <p id="calDesc">고개는 편하게 두고 <b>노란 점</b>만 바라보세요</p>
+  </div>
+  <div id="calRing"></div>
+  <div id="calDot"></div>
+</div>
+
+<!-- Game Over Screen -->
+<div class="overlay" id="overOverlay" style="display:none;">
+  <div class="card">
+    <div class="badge" id="exerciseTimeBadge">오늘의 안구 운동 완료!</div>
+    <h1>점수 <span id="finalScore">0</span></h1>
+    <p class="sub" id="overSummary">최고 점수: 0</p>
+    <button class="btn btn-primary" id="retryBtn">다시 출격하기</button>
+    <button class="btn btn-secondary" id="recalBtn">시선 다시 보정하기</button>
+  </div>
+</div>
+
+<script type="module">
+import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/vision_bundle.mjs";
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const video = document.getElementById("webcam");
+const camWrap = document.getElementById("camWrap");
+const eyeDot = document.getElementById("eyeDot");
+const statusMsg = document.getElementById("statusMsg");
+const startOverlay = document.getElementById("startOverlay");
+const overOverlay = document.getElementById("overOverlay");
+const calScreen = document.getElementById("calScreen");
+const calDot = document.getElementById("calDot");
+const calRing = document.getElementById("calRing");
+const calTitle = document.getElementById("calTitle");
+const waveTag = document.getElementById("waveTag");
+const bombBar = document.getElementById("bombBar");
+const flash = document.getElementById("flash");
+
+let W = window.innerWidth, H = window.innerHeight;
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+resize();
+window.addEventListener("resize", resize);
+
+// Game state
+let mode = "idle"; // idle | calibrating | playing | gameover
+let inputMode = "cam"; // cam | touch
+let faceLandmarker = null;
+let lastVideoTime = -1;
+let score = 0, bestScore = Number(localStorage.getItem("eyeGalagaBest") || 0);
+let lives = 3, bombs = 2;
+let startTime = 0, elapsed = 0;
+let wave = 1;
+let invuln = 0;
+
+// Player ship (tracks targetX, targetY smoothly)
+let player = { x: W / 2, y: H * 0.72, tx: W / 2, ty: H * 0.72 };
+let rawGaze = { x: 0.5, y: 0.5 };
+let cal = { cx: 0.5, cy: 0.5, minX: 0.35, maxX: 0.65, minY: 0.38, maxY: 0.62 };
+
+// Blink detection
+let blinkStart = 0, blinkReady = true;
+
+// Entities
+let stars = Array.from({ length: 70 }, () => ({
+  x: Math.random() * W, y: Math.random() * H,
+  r: Math.random() * 1.8 + 0.6, s: Math.random() * 1.8 + 0.5
+}));
+let bullets = [];
+let enemies = [];
+let particles = [];
+let fireTimer = 0, spawnTimer = 0;
+
+function setWave(sec) {
+  const idx = Math.floor(sec / 18) % 4;
+  wave = idx + 1;
+  const labels = [
+    "WAVE 1 · 좌우 회피 (수평 안구 운동)",
+    "WAVE 2 · 상하 돌파 (수직 안구 운동)",
+    "WAVE 3 · 빙글빙글 회전 (원형 회전 운동)",
+    "WAVE 4 · 원근 줌인 (원근 초점 운동)"
+  ];
+  waveTag.textContent = labels[idx];
+}
+
+function updateHud() {
+  document.getElementById("score").textContent = score;
+  document.getElementById("lives").textContent = "❤️".repeat(Math.max(0, lives)) + "🖤".repeat(Math.max(0, 3 - lives));
+  document.getElementById("bombs").textContent = bombs;
+}
+
+function spawnParticles(x, y, color, count = 12) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = Math.random() * 4.5 + 1.2;
+    particles.push({
+      x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+      life: 1, color, r: Math.random() * 3.5 + 1.5
+    });
+  }
+}
+
+function triggerBomb() {
+  if (bombs <= 0 || mode !== "playing") return;
+  bombs--;
+  flash.style.opacity = "0.85";
+  setTimeout(() => { flash.style.opacity = "0"; }, 180);
+  for (const e of enemies) {
+    score += 25;
+    spawnParticles(e.x, e.y, "#facc15", 10);
+  }
+  enemies = [];
+  updateHud();
+}
+
+// Compute normalized iris position inside both eyes
+function computeGaze(lm) {
+  // MediaPipe 478 landmarks:
+  // Right eye corners: 33 (outer), 133 (inner), 159 (top), 145 (bottom), iris center: 468
+  // Left eye corners: 362 (inner), 263 (outer), 386 (top), 374 (bottom), iris center: 473
+  const rOuter = lm[33], rInner = lm[133], rTop = lm[159], rBot = lm[145], rIris = lm[468];
+  const lInner = lm[362], lOuter = lm[263], lTop = lm[386], lBot = lm[374], lIris = lm[473];
+
+  const rx = (rIris.x - rOuter.x) / Math.max(0.0001, (rInner.x - rOuter.x));
+  const lx = (lIris.x - lInner.x) / Math.max(0.0001, (lOuter.x - lInner.x));
+  const ry = (rIris.y - rTop.y) / Math.max(0.0001, (rBot.y - rTop.y));
+  const ly = (lIris.y - lTop.y) / Math.max(0.0001, (lBot.y - lTop.y));
+
+  // Eye Aspect Ratio for intentional long-blink bomb trigger
+  const rW = Math.hypot(rInner.x - rOuter.x, rInner.y - rOuter.y);
+  const rH = Math.hypot(rBot.x - rTop.x, rBot.y - rTop.y);
+  const lW = Math.hypot(lOuter.x - lInner.x, lOuter.y - lInner.y);
+  const lH = Math.hypot(lBot.x - lTop.x, lBot.y - lTop.y);
+  const ear = (rH / Math.max(0.0001, rW) + lH / Math.max(0.0001, lW)) / 2;
+
+  // Mirror horizontally for natural selfie view
+  return { x: 1 - (rx + lx) / 2, y: (ry + ly) / 2, ear };
+}
+
+function mapGazeToScreen(gx, gy) {
+  const spanX = Math.max(0.08, (cal.maxX - cal.minX) * 0.85);
+  const spanY = Math.max(0.08, (cal.maxY - cal.minY) * 0.85);
+  const nx = 0.5 + (gx - cal.cx) / spanX;
+  const ny = 0.5 + (gy - cal.cy) / spanY;
+  const clampedX = Math.max(0.06, Math.min(0.94, nx));
+  const clampedY = Math.max(0.14, Math.min(0.88, ny));
+  return { x: clampedX * W, y: clampedY * H, nx: clampedX, ny: clampedY };
+}
+
+// Track camera each frame
+function processCamera() {
+  if (inputMode !== "cam" || !faceLandmarker || video.readyState < 2) return;
+  if (video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  const res = faceLandmarker.detectForVideo(video, performance.now());
+  if (res.faceLandmarks && res.faceLandmarks.length > 0) {
+    const g = computeGaze(res.faceLandmarks[0]);
+    rawGaze.x = g.x; rawGaze.y = g.y;
+    const mapped = mapGazeToScreen(g.x, g.y);
+    eyeDot.style.left = (mapped.nx * 100) + "%";
+    eyeDot.style.top = (mapped.ny * 100) + "%";
+
+    if (mode === "playing") {
+      player.tx = mapped.x;
+      player.ty = mapped.y;
+
+      // Long blink (>0.34s) triggers bomb
+      const now = performance.now();
+      if (g.ear < 0.16) {
+        if (!blinkStart) blinkStart = now;
+        if (blinkReady && now - blinkStart > 340) {
+          blinkReady = false;
+          triggerBomb();
+        }
+      } else {
+        blinkStart = 0;
+        blinkReady = true;
+      }
+    }
+  }
+}
+
+// 5-point quick calibration
+async function runCalibration() {
+  mode = "calibrating";
+  startOverlay.style.display = "none";
+  overOverlay.style.display = "none";
+  calScreen.style.display = "block";
+  camWrap.style.display = "block";
+
+  const pts = [
+    { name: "가운데", x: 0.50, y: 0.50 },
+    { name: "왼쪽",   x: 0.12, y: 0.50 },
+    { name: "오른쪽", x: 0.88, y: 0.50 },
+    { name: "위쪽",   x: 0.50, y: 0.16 },
+    { name: "아래쪽", x: 0.50, y: 0.84 }
+  ];
+  const samples = [];
+
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    calTitle.textContent = `시선 보정 (${i + 1}/5) · ${p.name}`;
+    calDot.style.left = (p.x * 100) + "%";
+    calDot.style.top = (p.y * 100) + "%";
+    calRing.style.left = (p.x * 100) + "%";
+    calRing.style.top = (p.y * 100) + "%";
+
+    const buf = [];
+    const t0 = performance.now();
+    await new Promise(resolve => {
+      function tick() {
+        processCamera();
+        const dt = performance.now() - t0;
+        if (dt > 550 && dt < 1350) buf.push({ x: rawGaze.x, y: rawGaze.y });
+        if (dt >= 1400) return resolve();
+        requestAnimationFrame(tick);
+      }
+      tick();
+    });
+
+    const avg = buf.length
+      ? buf.reduce((a, b) => ({ x: a.x + b.x / buf.length, y: a.y + b.y / buf.length }), { x: 0, y: 0 })
+      : { x: rawGaze.x, y: rawGaze.y };
+    samples.push(avg);
+  }
+
+  cal.cx = samples[0].x;
+  cal.cy = samples[0].y;
+  cal.minX = Math.min(samples[1].x, samples[2].x);
+  cal.maxX = Math.max(samples[1].x, samples[2].x);
+  cal.minY = Math.min(samples[3].y, samples[4].y);
+  cal.maxY = Math.max(samples[3].y, samples[4].y);
+
+  calScreen.style.display = "none";
+  startGame();
+}
+
+function startGame() {
+  mode = "playing";
+  score = 0; lives = 3; bombs = 2; invuln = 0;
+  bullets = []; enemies = []; particles = [];
+  player.x = W / 2; player.y = H * 0.72;
+  player.tx = player.x; player.ty = player.y;
+  startTime = performance.now();
+  startOverlay.style.display = "none";
+  overOverlay.style.display = "none";
+  waveTag.style.display = "block";
+  bombBar.style.display = "block";
+  bombBar.textContent = inputMode === "cam"
+    ? "눈을 0.35초 꾹 감으면 폭탄! (무음)"
+    : "화면을 두 번 탭하면 폭탄! (체험 모드)";
+  updateHud();
+}
+
+function gameOver() {
+  mode = "gameover";
+  if (score > bestScore) {
+    bestScore = score;
+    localStorage.setItem("eyeGalagaBest", String(bestScore));
+  }
+  const mins = Math.floor(elapsed / 60);
+  const secs = Math.floor(elapsed % 60);
+  document.getElementById("finalScore").textContent = score;
+  document.getElementById("exerciseTimeBadge").textContent = `안구 운동 ${mins > 0 ? mins + "분 " : ""}${secs}초 완료!`;
+  document.getElementById("overSummary").textContent = `최고 점수: ${bestScore}`;
+  overOverlay.style.display = "flex";
+  waveTag.style.display = "none";
+  bombBar.style.display = "none";
+}
+
+function spawnEnemy() {
+  if (wave === 1) {
+    // Horizontal sweep meteors
+    enemies.push({
+      type: "meteor", x: Math.random() * (W - 64) + 32, y: -30,
+      vx: (Math.random() - 0.5) * 1.4, vy: 2.3 + Math.random() * 1.4,
+      r: 20, hp: 1, color: "#fb7185"
+    });
+  } else if (wave === 2) {
+    // Side-to-side dart ships forcing vertical dodge
+    const fromLeft = Math.random() < 0.5;
+    enemies.push({
+      type: "dart", x: fromLeft ? -28 : W + 28, y: 120 + Math.random() * (H * 0.65),
+      vx: fromLeft ? 3.2 : -3.2, vy: (Math.random() - 0.5) * 0.8,
+      r: 18, hp: 1, color: "#f97316"
+    });
+  } else if (wave === 3) {
+    // Orbiting enemy encouraging circular eye motion
+    enemies.push({
+      type: "orbit", angle: Math.random() * Math.PI * 2,
+      cx: W / 2, cy: H * 0.44, radius: Math.min(W, H) * (0.24 + Math.random() * 0.14),
+      x: W / 2, y: -30, r: 22, hp: 2, color: "#a855f7",
+      speed: (Math.random() < 0.5 ? 1 : -1) * 0.032, life: 0
+    });
+  } else {
+    // Near-far zoom asteroid
+    enemies.push({
+      type: "zoom", x: Math.random() * (W - 80) + 40, y: 90 + Math.random() * (H * 0.52),
+      vx: 0, vy: 0.45, r: 8, maxR: 42, hp: 2, color: "#facc15"
+    });
+  }
+}
+
+function drawShip(x, y) {
+  ctx.save();
+  ctx.translate(x, y);
+  if (invuln > 0 && Math.floor(invuln * 10) % 2 === 0) ctx.globalAlpha = 0.4;
+
+  // Thruster glow
+  ctx.fillStyle = "rgba(56, 189, 248, 0.7)";
+  ctx.beginPath();
+  ctx.moveTo(-7, 16); ctx.lineTo(0, 28 + Math.random() * 8); ctx.lineTo(7, 16);
+  ctx.closePath(); ctx.fill();
+
+  // Retro Galaga-inspired sleek fighter
+  ctx.fillStyle = "#f8fafc";
+  ctx.beginPath();
+  ctx.moveTo(0, -24); ctx.lineTo(18, 16); ctx.lineTo(6, 11);
+  ctx.lineTo(0, 18); ctx.lineTo(-6, 11); ctx.lineTo(-18, 16);
+  ctx.closePath(); ctx.fill();
+
+  ctx.fillStyle = "#38bdf8";
+  ctx.beginPath();
+  ctx.moveTo(0, -14); ctx.lineTo(6, 4); ctx.lineTo(-6, 4);
+  ctx.closePath(); ctx.fill();
+
+  ctx.strokeStyle = "#fb7185";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-14, 12); ctx.lineTo(-14, 2);
+  ctx.moveTo(14, 12); ctx.lineTo(14, 2);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+let lastT = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+
+  // Clear deep space
+  ctx.fillStyle = "#050816";
+  ctx.fillRect(0, 0, W, H);
+
+  // Moving stars
+  ctx.fillStyle = "rgba(226, 232, 240, 0.85)";
+  for (const s of stars) {
+    s.y += s.s * (mode === "playing" ? 1.5 : 0.6);
+    if (s.y > H) { s.y = -4; s.x = Math.random() * W; }
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+  }
+
+  if (mode === "playing") {
+    processCamera();
+    elapsed = (now - startTime) / 1000;
+    setWave(elapsed);
+    if (invuln > 0) invuln -= dt;
+
+    // Smooth anti-jitter follow
+    const smooth = inputMode === "cam" ? 0.14 : 0.25;
+    player.x += (player.tx - player.x) * smooth;
+    player.y += (player.ty - player.y) * smooth;
+
+    // Auto-fire silent lasers
+    fireTimer += dt;
+    if (fireTimer >= 0.22) {
+      fireTimer = 0;
+      bullets.push({ x: player.x - 10, y: player.y - 14, vy: -11 });
+      bullets.push({ x: player.x + 10, y: player.y - 14, vy: -11 });
+    }
+
+    // Spawn enemies
+    spawnTimer += dt;
+    const rate = Math.max(0.55, 1.15 - Math.min(0.45, elapsed * 0.006));
+    if (spawnTimer >= rate) {
+      spawnTimer = 0;
+      spawnEnemy();
+    }
+
+    // Subtle gaze crosshair ring around ship
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.28)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(player.tx, player.ty, 28, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Bullets
+    ctx.fillStyle = "#38bdf8";
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const b = bullets[i];
+      b.y += b.vy;
+      ctx.fillRect(b.x - 2, b.y - 8, 4, 16);
+      if (b.y < -20) bullets.splice(i, 1);
+    }
+
+    // Enemies
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const e = enemies[i];
+      if (e.type === "orbit") {
+        e.angle += e.speed;
+        e.x = e.cx + Math.cos(e.angle) * e.radius;
+        e.y = e.cy + Math.sin(e.angle) * e.radius;
+        e.life += dt;
+        if (e.life > 7.5) { enemies.splice(i, 1); continue; }
+      } else if (e.type === "zoom") {
+        e.r += dt * 11;
+        e.y += e.vy;
+        if (e.r >= e.maxR) {
+          spawnParticles(e.x, e.y, e.color, 10);
+          enemies.splice(i, 1);
+          continue;
+        }
+      } else {
+        e.x += e.vx;
+        e.y += e.vy;
+        if (e.y > H + 50 || e.x < -60 || e.x > W + 60) {
+          enemies.splice(i, 1); continue;
+        }
+      }
+
+      // Draw enemy
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.fillStyle = e.color;
+      ctx.shadowColor = e.color;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(0, 0, e.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "rgba(255,255,255,0.65)";
+      ctx.beginPath();
+      ctx.arc(-e.r * 0.3, -e.r * 0.3, e.r * 0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Bullet hits
+      let hit = false;
+      for (let j = bullets.length - 1; j >= 0; j--) {
+        const b = bullets[j];
+        if (Math.hypot(b.x - e.x, b.y - e.y) < e.r + 8) {
+          bullets.splice(j, 1);
+          e.hp--;
+          spawnParticles(b.x, b.y, e.color, 5);
+          if (e.hp <= 0) {
+            score += e.type === "orbit" ? 30 : 15;
+            updateHud();
+            spawnParticles(e.x, e.y, e.color, 14);
+            enemies.splice(i, 1);
+            hit = true;
+            break;
+          }
+        }
+      }
+      if (hit) continue;
+
+      // Player collision (forgiving hitbox)
+      if (invuln <= 0 && Math.hypot(player.x - e.x, player.y - e.y) < e.r + 10) {
+        lives--;
+        invuln = 1.6;
+        spawnParticles(player.x, player.y, "#fb7185", 18);
+        enemies.splice(i, 1);
+        updateHud();
+        if (lives <= 0) gameOver();
+      }
+    }
+
+    drawShip(player.x, player.y);
+  }
+
+  // Particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx; p.y += p.vy; p.life -= dt * 2.2;
+    if (p.life <= 0) { particles.splice(i, 1); continue; }
+    ctx.globalAlpha = p.life;
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// Touch / mouse fallback control
+function setPointer(clientX, clientY) {
+  if (inputMode === "touch" && mode === "playing") {
+    player.tx = Math.max(24, Math.min(W - 24, clientX));
+    player.ty = Math.max(70, Math.min(H - 60, clientY));
+  }
+}
+canvas.addEventListener("pointermove", e => setPointer(e.clientX, e.clientY));
+canvas.addEventListener("pointerdown", e => setPointer(e.clientX, e.clientY));
+let lastTap = 0;
+canvas.addEventListener("touchend", () => {
+  if (inputMode !== "touch" || mode !== "playing") return;
+  const now = performance.now();
+  if (now - lastTap < 280) triggerBomb();
+  lastTap = now;
+});
+window.addEventListener("keydown", e => { if (e.code === "Space") triggerBomb(); });
+
+// Buttons
+document.getElementById("startCamBtn").addEventListener("click", async () => {
+  inputMode = "cam";
+  statusMsg.textContent = "전면 카메라와 홍채 인식 모델을 불러오는 중...";
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+      audio: false
+    });
+    video.srcObject = stream;
+    await video.play();
+
+    const vision = await FilesetResolver.forVisionTasks(
+      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm"
+    );
+    faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+      baseOptions: {
+        modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+        delegate: "GPU"
+      },
+      runningMode: "VIDEO",
+      numFaces: 1
+    });
+    statusMsg.textContent = "";
+    await runCalibration();
+  } catch (err) {
+    statusMsg.innerHTML = "카메라를 열 수 없어요.<br>※ 꼭 <b>https:// 주소</b>(예: Netlify Drop·GitHub Pages)로 열어 주세요!";
+  }
+});
+
+document.getElementById("startTouchBtn").addEventListener("click", () => {
+  inputMode = "touch";
+  camWrap.style.display = "none";
+  startGame();
+});
+
+document.getElementById("retryBtn").addEventListener("click", () => startGame());
+document.getElementById("recalBtn").addEventListener("click", () => {
+  if (inputMode === "cam" && faceLandmarker) runCalibration();
+  else startGame();
+});
+</script>
+</body>
+</html>
