@@ -164,7 +164,7 @@
 <!-- Start Screen -->
 <div class="overlay" id="startOverlay">
   <div class="card">
-    <div class="badge">v3 · 완전 무음 · 서버 전송 0 · 폰 안 실시간 인식</div>
+    <div class="badge">v4 · 완전 무음 · 서버 전송 0 · 폰 안 실시간 인식</div>
     <h1>🚀 눈동자 갤러그</h1>
     <p class="sub">내 시선이 곧 비행기!<br>장애물을 피하며 자연스럽게 안구 운동하세요.</p>
     <div class="rules">
@@ -734,7 +734,7 @@ document.getElementById("startCamBtn").addEventListener("click", async () => {
   statusMsg.textContent = "전면 카메라와 홍채 인식 모델을 불러오는 중...";
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+      video: { facingMode: "user", width: { ideal: 480 }, height: { ideal: 640 } },
       audio: false
     });
     video.srcObject = stream;
@@ -744,19 +744,25 @@ document.getElementById("startCamBtn").addEventListener("click", async () => {
       "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm"
     );
     const modelUrl = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
-    try {
-      faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
-        baseOptions: { modelAssetPath: modelUrl, delegate: "GPU" },
-        runningMode: "VIDEO",
-        numFaces: 1
-      });
-    } catch (gpuErr) {
-      statusMsg.textContent = "호환(CPU) 모드로 전환 중...";
-      faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
-        baseOptions: { modelAssetPath: modelUrl, delegate: "CPU" },
-        runningMode: "VIDEO",
-        numFaces: 1
-      });
+    const isAndroid = /Android/i.test(navigator.userAgent);
+    const opts = (delegate) => ({
+      baseOptions: { modelAssetPath: modelUrl, delegate },
+      runningMode: "VIDEO",
+      numFaces: 1,
+      minFaceDetectionConfidence: 0.25,
+      minFacePresenceConfidence: 0.25,
+      minTrackingConfidence: 0.25
+    });
+    if (isAndroid) {
+      statusMsg.textContent = "안드로이드 호환 모드로 얼굴 인식 준비 중...";
+      faceLandmarker = await FaceLandmarker.createFromOptions(vision, opts("CPU"));
+    } else {
+      try {
+        faceLandmarker = await FaceLandmarker.createFromOptions(vision, opts("GPU"));
+      } catch (gpuErr) {
+        statusMsg.textContent = "호환(CPU) 모드로 전환 중...";
+        faceLandmarker = await FaceLandmarker.createFromOptions(vision, opts("CPU"));
+      }
     }
     statusMsg.textContent = "";
     await runCalibration();
