@@ -148,7 +148,10 @@
 </div>
 
 <div id="waveTag">WAVE 1 · 좌우 회피 운동</div>
-<div id="bombBar">눈을 0.35초 꾹 감으면 폭탄! (무음 모드)</div>
+<div id="bombBar" style="pointer-events:auto; display:none; align-items:center; gap:8px;">
+  <span>눈 0.35초 꾹 감으면 폭탄!</span>
+  <button id="recenterBtn" style="border:0;border-radius:999px;padding:4px 10px;background:#38bdf8;color:#050816;font-weight:800;font-size:11px;cursor:pointer;">🎯 정면</button>
+</div>
 
 <div id="camWrap">
   <video id="webcam" autoplay playsinline muted></video>
@@ -161,7 +164,7 @@
 <!-- Start Screen -->
 <div class="overlay" id="startOverlay">
   <div class="card">
-    <div class="badge">완전 무음 · 서버 전송 0 · 폰 안 실시간 인식</div>
+    <div class="badge">v3 · 완전 무음 · 서버 전송 0 · 폰 안 실시간 인식</div>
     <h1>🚀 눈동자 갤러그</h1>
     <p class="sub">내 시선이 곧 비행기!<br>장애물을 피하며 자연스럽게 안구 운동하세요.</p>
     <div class="rules">
@@ -302,28 +305,39 @@ function triggerBomb() {
   updateHud();
 }
 
-// Compute normalized iris position inside both eyes
+// Compute normalized iris position inside both eyes (safe ordering — never flips negative!)
 function computeGaze(lm) {
   // MediaPipe 478 landmarks:
-  // Right eye corners: 33 (outer), 133 (inner), 159 (top), 145 (bottom), iris center: 468
-  // Left eye corners: 362 (inner), 263 (outer), 386 (top), 374 (bottom), iris center: 473
-  const rOuter = lm[33], rInner = lm[133], rTop = lm[159], rBot = lm[145], rIris = lm[468];
-  const lInner = lm[362], lOuter = lm[263], lTop = lm[386], lBot = lm[374], lIris = lm[473];
+  // Right eye corners: 33 & 133, top/bot: 159 & 145, iris center: 468
+  // Left eye corners: 362 & 263, top/bot: 386 & 374, iris center: 473
+  const r1 = lm[33], r2 = lm[133], rTop = lm[159], rBot = lm[145], rIris = lm[468];
+  const l1 = lm[362], l2 = lm[263], lTop = lm[386], lBot = lm[374], lIris = lm[473];
 
-  const rx = (rIris.x - rOuter.x) / Math.max(0.0001, (rInner.x - rOuter.x));
-  const lx = (lIris.x - lInner.x) / Math.max(0.0001, (lOuter.x - lInner.x));
-  const ry = (rIris.y - rTop.y) / Math.max(0.0001, (rBot.y - rTop.y));
-  const ly = (lIris.y - lTop.y) / Math.max(0.0001, (lBot.y - lTop.y));
+  const rMinX = Math.min(r1.x, r2.x), rMaxX = Math.max(r1.x, r2.x);
+  const lMinX = Math.min(l1.x, l2.x), lMaxX = Math.max(l1.x, l2.x);
+  const rMinY = Math.min(rTop.y, rBot.y), rMaxY = Math.max(rTop.y, rBot.y);
+  const lMinY = Math.min(lTop.y, lBot.y), lMaxY = Math.max(lTop.y, lBot.y);
+
+  const rx = (rIris.x - rMinX) / Math.max(0.005, rMaxX - rMinX);
+  const lx = (lIris.x - lMinX) / Math.max(0.005, lMaxX - lMinX);
+  const ry = (rIris.y - rMinY) / Math.max(0.005, rMaxY - rMinY);
+  const ly = (lIris.y - lMinY) / Math.max(0.005, lMaxY - lMinY);
+
+  // Clamp individual ratios to sane eye range [0..1]
+  const crx = Math.max(0, Math.min(1, rx));
+  const clx = Math.max(0, Math.min(1, lx));
+  const cry = Math.max(0, Math.min(1, ry));
+  const cly = Math.max(0, Math.min(1, ly));
 
   // Eye Aspect Ratio for intentional long-blink bomb trigger
-  const rW = Math.hypot(rInner.x - rOuter.x, rInner.y - rOuter.y);
+  const rW = Math.hypot(r2.x - r1.x, r2.y - r1.y);
   const rH = Math.hypot(rBot.x - rTop.x, rBot.y - rTop.y);
-  const lW = Math.hypot(lOuter.x - lInner.x, lOuter.y - lInner.y);
+  const lW = Math.hypot(l2.x - l1.x, l2.y - l1.y);
   const lH = Math.hypot(lBot.x - lTop.x, lBot.y - lTop.y);
-  const ear = (rH / Math.max(0.0001, rW) + lH / Math.max(0.0001, lW)) / 2;
+  const ear = (rH / Math.max(0.001, rW) + lH / Math.max(0.001, lW)) / 2;
 
-  // Mirror horizontally for natural selfie view
-  return { x: 1 - (rx + lx) / 2, y: (ry + ly) / 2, ear };
+  // Mirror X for natural selfie view (look left on screen -> plane goes left)
+  return { x: 1 - (crx + clx) / 2, y: (cry + cly) / 2, ear };
 }
 
 function mapGazeToScreen(gx, gy) {
@@ -459,11 +473,8 @@ function startGame() {
   startOverlay.style.display = "none";
   overOverlay.style.display = "none";
   waveTag.style.display = "block";
-  bombBar.style.display = "block";
+  bombBar.style.display = "flex";
   if (inputMode === "cam") camWrap.style.display = "block";
-  bombBar.textContent = inputMode === "cam"
-    ? "눈을 0.35초 꾹 감으면 폭탄! (무음)"
-    : "화면을 두 번 탭하면 폭탄! (체험 모드)";
   updateHud();
 }
 
@@ -761,6 +772,14 @@ document.getElementById("startTouchBtn").addEventListener("click", () => {
 });
 
 document.getElementById("retryBtn").addEventListener("click", () => startGame());
+document.getElementById("recenterBtn").addEventListener("click", () => {
+  cal.cx = rawGaze.x;
+  cal.cy = rawGaze.y;
+  player.tx = W / 2;
+  player.ty = H * 0.72;
+  faceStatus.textContent = "정면 재설정 완료!";
+});
+
 document.getElementById("recalBtn").addEventListener("click", () => {
   if (inputMode === "cam" && faceLandmarker) runCalibration();
   else startGame();
