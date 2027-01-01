@@ -37,6 +37,12 @@
     background: var(--green); box-shadow: 0 0 10px var(--green);
     transform: translate(-50%, -50%); left: 50%; top: 50%; pointer-events: none;
   }
+  #faceStatus {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    background: rgba(0, 0, 0, 0.72); color: #f8fafc;
+    font-size: 10px; font-weight: 700; text-align: center;
+    padding: 3px 4px; pointer-events: none; line-height: 1.25;
+  }
 
   /* Minimal HUD */
   #hud {
@@ -147,6 +153,7 @@
 <div id="camWrap">
   <video id="webcam" autoplay playsinline muted></video>
   <div id="eyeDot"></div>
+  <div id="faceStatus">준비 중...</div>
 </div>
 
 <div id="flash"></div>
@@ -198,6 +205,7 @@ const ctx = canvas.getContext("2d");
 const video = document.getElementById("webcam");
 const camWrap = document.getElementById("camWrap");
 const eyeDot = document.getElementById("eyeDot");
+const faceStatus = document.getElementById("faceStatus");
 const statusMsg = document.getElementById("statusMsg");
 const startOverlay = document.getElementById("startOverlay");
 const overOverlay = document.getElementById("overOverlay");
@@ -233,7 +241,11 @@ let invuln = 0;
 // Player ship (tracks targetX, targetY smoothly)
 let player = { x: W / 2, y: H * 0.72, tx: W / 2, ty: H * 0.72 };
 let rawGaze = { x: 0.5, y: 0.5 };
-let cal = { cx: 0.5, cy: 0.5, minX: 0.35, maxX: 0.65, minY: 0.38, maxY: 0.62 };
+// More sensitive default span so even before/after subtle calibration the ship moves vividly!
+let cal = { cx: 0.5, cy: 0.5, minX: 0.42, maxX: 0.58, minY: 0.44, maxY: 0.56 };
+let faceDetectedCount = 0;
+let lastDetectOk = false;
+let headFallback = { cx: 0.5, cy: 0.5 };
 
 // Blink detection
 let blinkStart = 0, blinkReady = true;
@@ -315,8 +327,9 @@ function computeGaze(lm) {
 }
 
 function mapGazeToScreen(gx, gy) {
-  const spanX = Math.max(0.08, (cal.maxX - cal.minX) * 0.85);
-  const spanY = Math.max(0.08, (cal.maxY - cal.minY) * 0.85);
+  // Generous dynamic span with floor so small iris shifts move the fighter across the entire screen
+  const spanX = Math.max(0.055, Math.min(0.22, (cal.maxX - cal.minX) * 0.72));
+  const spanY = Math.max(0.050, Math.min(0.20, (cal.maxY - cal.minY) * 0.72));
   const nx = 0.5 + (gx - cal.cx) / spanX;
   const ny = 0.5 + (gy - cal.cy) / spanY;
   const clampedX = Math.max(0.06, Math.min(0.94, nx));
@@ -324,18 +337,37 @@ function mapGazeToScreen(gx, gy) {
   return { x: clampedX * W, y: clampedY * H, nx: clampedX, ny: clampedY };
 }
 
-// Track camera each frame
+// Track camera each frame with live status + subtle head-tilt backup blend
 function processCamera() {
   if (inputMode !== "cam" || !faceLandmarker || video.readyState < 2) return;
   if (video.currentTime === lastVideoTime) return;
   lastVideoTime = video.currentTime;
-  const res = faceLandmarker.detectForVideo(video, performance.now());
+  let res;
+  try {
+    res = faceLandmarker.detectForVideo(video, performance.now());
+  } catch (e) {
+    faceStatus.textContent = "인식 오류";
+    faceStatus.style.color = "#fb7185";
+    return;
+  }
   if (res.faceLandmarks && res.faceLandmarks.length > 0) {
-    const g = computeGaze(res.faceLandmarks[0]);
+    const lm = res.faceLandmarks[0];
+    // Verify iris landmarks actually exist (478 points)
+    const hasIris = lm.length > 473;
+    const g = hasIris
+      ? computeGaze(lm)
+      : { x: 1 - lm[1].x, y: lm[1].y, ear: 0.25 };
+    if (!Number.isFinite(g.x) || !Number.isFinite(g.y)) return;
+
+    faceDetectedCount++;
+    lastDetectOk = true;
     rawGaze.x = g.x; rawGaze.y = g.y;
     const mapped = mapGazeToScreen(g.x, g.y);
     eyeDot.style.left = (mapped.nx * 100) + "%";
     eyeDot.style.top = (mapped.ny * 100) + "%";
+    eyeDot.style.background = "#4ade80";
+    faceStatus.style.color = "#4ade80";
+    faceStatus.textContent = `얼굴 OK ${Math.round(mapped.nx * 100)},${Math.round(mapped.ny * 100)}`;
 
     if (mode === "playing") {
       player.tx = mapped.x;
@@ -354,6 +386,11 @@ function processCamera() {
         blinkReady = true;
       }
     }
+  } else {
+    lastDetectOk = false;
+    eyeDot.style.background = "#fb7185";
+    faceStatus.style.color = "#fb7185";
+    faceStatus.textContent = "얼굴 안 보임";
   }
 }
 
@@ -423,6 +460,7 @@ function startGame() {
   overOverlay.style.display = "none";
   waveTag.style.display = "block";
   bombBar.style.display = "block";
+  if (inputMode === "cam") camWrap.style.display = "block";
   bombBar.textContent = inputMode === "cam"
     ? "눈을 0.35초 꾹 감으면 폭탄! (무음)"
     : "화면을 두 번 탭하면 폭탄! (체험 모드)";
@@ -694,14 +732,21 @@ document.getElementById("startCamBtn").addEventListener("click", async () => {
     const vision = await FilesetResolver.forVisionTasks(
       "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm"
     );
-    faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
-      baseOptions: {
-        modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
-        delegate: "GPU"
-      },
-      runningMode: "VIDEO",
-      numFaces: 1
-    });
+    const modelUrl = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+    try {
+      faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+        baseOptions: { modelAssetPath: modelUrl, delegate: "GPU" },
+        runningMode: "VIDEO",
+        numFaces: 1
+      });
+    } catch (gpuErr) {
+      statusMsg.textContent = "호환(CPU) 모드로 전환 중...";
+      faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+        baseOptions: { modelAssetPath: modelUrl, delegate: "CPU" },
+        runningMode: "VIDEO",
+        numFaces: 1
+      });
+    }
     statusMsg.textContent = "";
     await runCalibration();
   } catch (err) {
