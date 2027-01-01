@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-<title>눈동자 갤러그 — 무음 안구 운동 게임</title>
+<title>눈동자 갤러그 v7 — 360° 중앙 포탑 안구 운동</title>
 <style>
   :root {
     --bg: #050816;
@@ -24,10 +24,9 @@
   }
   #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 
-  /* Tiny mirrored camera preview in corner */
   #camWrap {
     position: fixed; top: calc(env(safe-area-inset-top, 0px) + 56px); right: 12px;
-    width: 96px; height: 128px; border-radius: 14px; overflow: hidden;
+    width: 92px; height: 122px; border-radius: 14px; overflow: hidden;
     border: 2px solid rgba(56, 189, 248, 0.55); background: #000;
     box-shadow: 0 8px 24px rgba(0,0,0,0.5); z-index: 10; display: none;
   }
@@ -39,12 +38,11 @@
   }
   #faceStatus {
     position: absolute; left: 0; right: 0; bottom: 0;
-    background: rgba(0, 0, 0, 0.72); color: #f8fafc;
+    background: rgba(0, 0, 0, 0.74); color: #f8fafc;
     font-size: 10px; font-weight: 700; text-align: center;
     padding: 3px 4px; pointer-events: none; line-height: 1.25;
   }
 
-  /* Minimal HUD */
   #hud {
     position: fixed; top: 0; left: 0; right: 0;
     padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 8px;
@@ -52,25 +50,24 @@
     font-weight: 700; font-size: 14px; z-index: 15; pointer-events: none;
   }
   .pill {
-    background: rgba(12, 20, 44, 0.72); border: 1px solid rgba(148, 163, 184, 0.25);
+    background: rgba(12, 20, 44, 0.76); border: 1px solid rgba(148, 163, 184, 0.25);
     padding: 6px 12px; border-radius: 999px; backdrop-filter: blur(8px);
     display: inline-flex; align-items: center; gap: 6px;
   }
   #waveTag {
     position: fixed; top: calc(env(safe-area-inset-top, 0px) + 52px); left: 12px;
     font-size: 12px; font-weight: 700; color: var(--gold);
-    background: rgba(12, 20, 44, 0.72); border: 1px solid rgba(250, 204, 21, 0.35);
+    background: rgba(12, 20, 44, 0.76); border: 1px solid rgba(250, 204, 21, 0.35);
     padding: 5px 10px; border-radius: 999px; z-index: 15; display: none;
   }
   #bombBar {
     position: fixed; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); left: 50%;
     transform: translateX(-50%); z-index: 15; display: none;
-    background: rgba(12, 20, 44, 0.78); border: 1px solid rgba(56, 189, 248, 0.35);
-    border-radius: 999px; padding: 6px 14px; font-size: 12px; color: #e2e8f0;
-    pointer-events: none; white-space: nowrap;
+    background: rgba(12, 20, 44, 0.84); border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 999px; padding: 6px 10px; font-size: 12px; color: #e2e8f0;
+    align-items: center; gap: 6px; white-space: nowrap;
   }
 
-  /* Overlay screens */
   .overlay {
     position: fixed; inset: 0; z-index: 30;
     display: flex; align-items: center; justify-content: center;
@@ -104,7 +101,6 @@
   .btn-secondary { background: rgba(148, 163, 184, 0.18); color: #e2e8f0; font-size: 14px; font-weight: 700; }
   .status { margin-top: 12px; font-size: 12px; color: var(--gold); min-height: 18px; line-height: 1.4; }
 
-  /* Calibration target dot */
   #calScreen {
     position: fixed; inset: 0; z-index: 40; display: none;
     background: rgba(5, 8, 22, 0.92);
@@ -130,7 +126,6 @@
   }
   @keyframes pulse { from { transform: translate(-50%, -50%) scale(0.9); } to { transform: translate(-50%, -50%) scale(1.18); } }
 
-  /* Flash feedback for blink bomb */
   #flash {
     position: fixed; inset: 0; background: #fff; opacity: 0;
     pointer-events: none; z-index: 25; transition: opacity 0.18s ease-out;
@@ -147,13 +142,13 @@
   <div class="pill">💥 <span id="bombs">2</span></div>
 </div>
 
-<div id="waveTag">WAVE 1 · 좌우 회피 운동</div>
-<div id="bombBar" style="pointer-events:auto; display:none; align-items:center; gap:5px; flex-wrap:nowrap;">
-  <button id="modeBtn" style="border:0;border-radius:999px;padding:4px 9px;background:#facc15;color:#050816;font-weight:800;font-size:11px;cursor:pointer;">🎯 락온</button>
-  <button class="sensBtn" data-sens="0.7" style="border:0;border-radius:999px;padding:4px 7px;background:rgba(148,163,184,0.22);color:#e2e8f0;font-weight:700;font-size:11px;cursor:pointer;">약</button>
-  <button class="sensBtn" data-sens="1.0" style="border:0;border-radius:999px;padding:4px 7px;background:#38bdf8;color:#050816;font-weight:800;font-size:11px;cursor:pointer;">보통</button>
-  <button class="sensBtn" data-sens="1.45" style="border:0;border-radius:999px;padding:4px 7px;background:rgba(148,163,184,0.22);color:#e2e8f0;font-weight:700;font-size:11px;cursor:pointer;">강</button>
-  <button id="recenterBtn" style="border:0;border-radius:999px;padding:4px 8px;background:rgba(255,255,255,0.2);color:#fff;font-weight:800;font-size:11px;cursor:pointer;">정면</button>
+<div id="waveTag">360° 사방 방어 · 진짜 보는 곳만 격추!</div>
+
+<div id="bombBar">
+  <button class="sensBtn" data-sens="0.7" style="border:0;border-radius:999px;padding:4px 8px;background:rgba(148,163,184,0.22);color:#e2e8f0;font-weight:700;font-size:11px;cursor:pointer;">약</button>
+  <button class="sensBtn" data-sens="1.0" style="border:0;border-radius:999px;padding:4px 8px;background:#38bdf8;color:#050816;font-weight:800;font-size:11px;cursor:pointer;">보통</button>
+  <button class="sensBtn" data-sens="1.45" style="border:0;border-radius:999px;padding:4px 8px;background:rgba(148,163,184,0.22);color:#e2e8f0;font-weight:700;font-size:11px;cursor:pointer;">강</button>
+  <button id="recenterBtn" style="border:0;border-radius:999px;padding:4px 10px;background:#facc15;color:#050816;font-weight:800;font-size:11px;cursor:pointer;">🎯 정면</button>
 </div>
 
 <div id="camWrap">
@@ -164,17 +159,16 @@
 
 <div id="flash"></div>
 
-<!-- Start Screen -->
 <div class="overlay" id="startOverlay">
   <div class="card">
-    <div class="badge">v6 · 스마트 타깃 락온 · 완전 무음 · 서버 전송 0</div>
+    <div class="badge">v7 · 360° 중앙 포탑 · 진짜 쳐다본 적만 격추!</div>
     <h1>🚀 눈동자 갤러그</h1>
-    <p class="sub">내 시선이 곧 비행기!<br>장애물을 피하며 자연스럽게 안구 운동하세요.</p>
+    <p class="sub">비행기는 정중앙에 고정!<br>상·하·좌·우·대각선 사방에서 오는 적을 눈으로 노려보세요.</p>
     <div class="rules">
-      · <b>좌·우·상·하 보기</b> → 비행기가 그곳으로 이동<br>
-      · <b>웨이브 1~4</b> → 수평 · 수직 · 회전 · 원근 초점<br>
-      · <b>눈 꾹 감았다 뜨기</b> → 화면 전체 폭탄!<br>
-      · <b>카메라 영상</b>은 폰 밖으로 전송되지 않아요.
+      · <b>진짜 보는 방향만 반응!</b> (반대쪽 적은 절대 안 쏴요)<br>
+      · 적을 <b>0.25초</b> 쳐다보면 게이지가 차고 <b>레이저 팡!</b><br>
+      · <b>상·하·좌·우·대각선 360°</b> 전방위 안구 운동<br>
+      · <b>눈 0.35초 꾹 감기</b> → 중앙 충격파 폭탄!
     </div>
     <button class="btn btn-primary" id="startCamBtn">📷 전면 카메라로 시작하기</button>
     <button class="btn btn-secondary" id="startTouchBtn">터치/마우스로 먼저 체험하기</button>
@@ -182,7 +176,6 @@
   </div>
 </div>
 
-<!-- Calibration Screen -->
 <div id="calScreen">
   <div id="calText">
     <h2 id="calTitle">시선 보정 (1/5)</h2>
@@ -192,7 +185,6 @@
   <div id="calDot"></div>
 </div>
 
-<!-- Game Over Screen -->
 <div class="overlay" id="overOverlay" style="display:none;">
   <div class="card">
     <div class="badge" id="exerciseTimeBadge">오늘의 안구 운동 완료!</div>
@@ -224,70 +216,51 @@ const bombBar = document.getElementById("bombBar");
 const flash = document.getElementById("flash");
 
 let W = window.innerWidth, H = window.innerHeight;
+let CX = W / 2, CY = H / 2;
 function resize() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   W = window.innerWidth; H = window.innerHeight;
+  CX = W / 2; CY = H / 2;
   canvas.width = W * dpr; canvas.height = H * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 resize();
 window.addEventListener("resize", resize);
 
-// Game state
-let mode = "idle"; // idle | calibrating | playing | gameover
-let inputMode = "cam"; // cam | touch
+let mode = "idle";
+let inputMode = "cam";
 let faceLandmarker = null;
 let lastVideoTime = -1;
 let score = 0, bestScore = Number(localStorage.getItem("eyeGalagaBest") || 0);
 let lives = 3, bombs = 2;
 let startTime = 0, elapsed = 0;
-let wave = 1;
 let invuln = 0;
 
-// Player ship (tracks targetX, targetY smoothly)
-let player = { x: W / 2, y: H * 0.72, tx: W / 2, ty: H * 0.72 };
+// Center turret angle tracks real gaze strictly!
+let turretAngle = -Math.PI / 2;
+let gazeScreen = { x: CX, y: CY };
 let rawGaze = { x: 0.5, y: 0.5 };
-// More sensitive default span with smoothing buffers for silky zero-jump control
+let smoothGaze = { x: 0.5, y: 0.5 };
 let cal = { cx: 0.5, cy: 0.5, minX: 0.42, maxX: 0.58, minY: 0.44, maxY: 0.56 };
-let faceDetectedCount = 0;
-let lastDetectOk = false;
 let sensitivityMult = 1.0;
-let controlMode = "lockon"; // "lockon" (magnetic target snap) | "free" (direct gaze)
-let gazeScreen = { x: W / 2, y: H * 0.45 };
-let lockedEnemy = null;
-const gazeBufX = [];
-const gazeBufY = [];
+
+const gazeBufX = [], gazeBufY = [];
 const BUF_SIZE = 5;
 function median(arr) {
   const s = [...arr].sort((a, b) => a - b);
   return s[Math.floor(s.length / 2)];
 }
-let smoothGaze = { x: 0.5, y: 0.5 };
 
-// Blink detection
 let blinkStart = 0, blinkReady = true;
-
-// Entities
-let stars = Array.from({ length: 70 }, () => ({
+let stars = Array.from({ length: 75 }, () => ({
   x: Math.random() * W, y: Math.random() * H,
-  r: Math.random() * 1.8 + 0.6, s: Math.random() * 1.8 + 0.5
+  r: Math.random() * 1.8 + 0.5, a: Math.random() * 0.65 + 0.25
 }));
-let bullets = [];
 let enemies = [];
+let beams = [];
 let particles = [];
-let fireTimer = 0, spawnTimer = 0;
-
-function setWave(sec) {
-  const idx = Math.floor(sec / 18) % 4;
-  wave = idx + 1;
-  const labels = [
-    "WAVE 1 · 좌우 회피 (수평 안구 운동)",
-    "WAVE 2 · 상하 돌파 (수직 안구 운동)",
-    "WAVE 3 · 빙글빙글 회전 (원형 회전 운동)",
-    "WAVE 4 · 원근 줌인 (원근 초점 운동)"
-  ];
-  waveTag.textContent = labels[idx];
-}
+let spawnTimer = 0;
+let lockedEnemy = null;
 
 function updateHud() {
   document.getElementById("score").textContent = score;
@@ -295,13 +268,13 @@ function updateHud() {
   document.getElementById("bombs").textContent = bombs;
 }
 
-function spawnParticles(x, y, color, count = 12) {
+function spawnParticles(x, y, color, count = 14) {
   for (let i = 0; i < count; i++) {
     const a = Math.random() * Math.PI * 2;
-    const sp = Math.random() * 4.5 + 1.2;
+    const sp = Math.random() * 4.8 + 1.5;
     particles.push({
       x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
-      life: 1, color, r: Math.random() * 3.5 + 1.5
+      life: 1, color, r: Math.random() * 3.8 + 1.6
     });
   }
 }
@@ -309,33 +282,24 @@ function spawnParticles(x, y, color, count = 12) {
 function triggerBomb() {
   if (bombs <= 0 || mode !== "playing") return;
   bombs--;
-  flash.style.opacity = "0.85";
+  flash.style.opacity = "0.8";
   setTimeout(() => { flash.style.opacity = "0"; }, 180);
   for (const e of enemies) {
-    score += 25;
-    spawnParticles(e.x, e.y, "#facc15", 10);
+    score += 20;
+    spawnParticles(e.x, e.y, "#facc15", 12);
   }
   enemies = [];
+  lockedEnemy = null;
   updateHud();
 }
 
-// Compute normalized iris position inside both eyes (safe ordering — never flips negative!)
 function computeGaze(lm) {
-  // MediaPipe 478 landmarks:
-  // Right eye corners: 33 & 133, top/bot: 159 & 145, iris center: 468
-  // Left eye corners: 362 & 263, top/bot: 386 & 374, iris center: 473
   const r1 = lm[33], r2 = lm[133], rTop = lm[159], rBot = lm[145], rIris = lm[468];
   const l1 = lm[362], l2 = lm[263], lTop = lm[386], lBot = lm[374], lIris = lm[473];
 
   const rMinX = Math.min(r1.x, r2.x), rMaxX = Math.max(r1.x, r2.x);
   const lMinX = Math.min(l1.x, l2.x), lMaxX = Math.max(l1.x, l2.x);
-  const rMinY = Math.min(rTop.y, rBot.y), rMaxY = Math.max(rTop.y, rBot.y);
-  const lMinY = Math.min(lTop.y, lBot.y), lMaxY = Math.max(lTop.y, lBot.y);
-
-  // Stabilized vertical gaze: normalize iris vertical offset by EYE WIDTH (not squashed eyelid height!)
-  // so looking down slightly never collapses the denominator!
-  const rMidY = (r1.y + r2.y) / 2;
-  const lMidY = (l1.y + l2.y) / 2;
+  const rMidY = (r1.y + r2.y) / 2, lMidY = (l1.y + l2.y) / 2;
   const rW = Math.hypot(r2.x - r1.x, r2.y - r1.y);
   const rH = Math.hypot(rBot.x - rTop.x, rBot.y - rTop.y);
   const lW = Math.hypot(l2.x - l1.x, l2.y - l1.y);
@@ -350,10 +314,8 @@ function computeGaze(lm) {
   const clx = Math.max(0, Math.min(1, lx));
   const cry = Math.max(0, Math.min(1, ry));
   const cly = Math.max(0, Math.min(1, ly));
-
   const ear = (rH / Math.max(0.001, rW) + lH / Math.max(0.001, lW)) / 2;
 
-  // Mirror X for natural selfie view (look left on screen -> plane goes left)
   return { x: 1 - (crx + clx) / 2, y: (cry + cly) / 2, ear };
 }
 
@@ -363,20 +325,16 @@ function mapGazeToScreen(gx, gy) {
   const spanX = baseSpanX / sensitivityMult;
   const spanY = baseSpanY / sensitivityMult;
 
-  // Small dead-zone around center stops micro-jitter when staring straight
   let dx = gx - cal.cx;
   let dy = gy - cal.cy;
-  if (Math.abs(dx) < 0.008) dx = 0;
-  if (Math.abs(dy) < 0.008) dy = 0;
+  if (Math.abs(dx) < 0.010) dx = 0;
+  if (Math.abs(dy) < 0.010) dy = 0;
 
-  const nx = 0.5 + dx / spanX;
-  const ny = 0.5 + dy / spanY;
-  const clampedX = Math.max(0.06, Math.min(0.94, nx));
-  const clampedY = Math.max(0.14, Math.min(0.88, ny));
-  return { x: clampedX * W, y: clampedY * H, nx: clampedX, ny: clampedY };
+  const nx = Math.max(0.04, Math.min(0.96, 0.5 + dx / spanX));
+  const ny = Math.max(0.08, Math.min(0.92, 0.5 + dy / spanY));
+  return { x: nx * W, y: ny * H, nx, ny };
 }
 
-// Track camera each frame with live status + subtle head-tilt backup blend
 function processCamera() {
   if (inputMode !== "cam" || !faceLandmarker || video.readyState < 2) return;
   if (video.currentTime === lastVideoTime) return;
@@ -391,30 +349,17 @@ function processCamera() {
   }
   if (res.faceLandmarks && res.faceLandmarks.length > 0) {
     const lm = res.faceLandmarks[0];
-    // Verify iris landmarks actually exist (478 points)
-    const hasIris = lm.length > 473;
-    const g = hasIris
-      ? computeGaze(lm)
-      : { x: 1 - lm[1].x, y: lm[1].y, ear: 0.25 };
+    const g = lm.length > 473 ? computeGaze(lm) : { x: 1 - lm[1].x, y: lm[1].y, ear: 0.25 };
     if (!Number.isFinite(g.x) || !Number.isFinite(g.y)) return;
 
-    faceDetectedCount++;
-    lastDetectOk = true;
-
-    // Freeze gaze updates while blinking so eyelids closing never cause sudden jumps!
     const isBlinking = g.ear < 0.19;
     if (!isBlinking) {
-      gazeBufX.push(g.x);
-      gazeBufY.push(g.y);
+      gazeBufX.push(g.x); gazeBufY.push(g.y);
       if (gazeBufX.length > BUF_SIZE) gazeBufX.shift();
       if (gazeBufY.length > BUF_SIZE) gazeBufY.shift();
-      const medX = median(gazeBufX);
-      const medY = median(gazeBufY);
-      // Gentle EMA smoothing on top of median filter
-      smoothGaze.x += (medX - smoothGaze.x) * 0.38;
-      smoothGaze.y += (medY - smoothGaze.y) * 0.38;
-      rawGaze.x = smoothGaze.x;
-      rawGaze.y = smoothGaze.y;
+      smoothGaze.x += (median(gazeBufX) - smoothGaze.x) * 0.42;
+      smoothGaze.y += (median(gazeBufY) - smoothGaze.y) * 0.42;
+      rawGaze.x = smoothGaze.x; rawGaze.y = smoothGaze.y;
     }
 
     const mapped = mapGazeToScreen(rawGaze.x, rawGaze.y);
@@ -428,13 +373,7 @@ function processCamera() {
       if (!isBlinking) {
         gazeScreen.x = mapped.x;
         gazeScreen.y = mapped.y;
-        if (controlMode === "free") {
-          player.tx = mapped.x;
-          player.ty = mapped.y;
-        }
       }
-
-      // Long blink (>0.34s) triggers bomb
       const now = performance.now();
       if (g.ear < 0.16) {
         if (!blinkStart) blinkStart = now;
@@ -443,19 +382,16 @@ function processCamera() {
           triggerBomb();
         }
       } else {
-        blinkStart = 0;
-        blinkReady = true;
+        blinkStart = 0; blinkReady = true;
       }
     }
   } else {
-    lastDetectOk = false;
     eyeDot.style.background = "#fb7185";
     faceStatus.style.color = "#fb7185";
     faceStatus.textContent = "얼굴 안 보임";
   }
 }
 
-// 5-point quick calibration
 async function runCalibration() {
   mode = "calibrating";
   startOverlay.style.display = "none";
@@ -471,7 +407,6 @@ async function runCalibration() {
     { name: "아래쪽", x: 0.50, y: 0.84 }
   ];
   const samples = [];
-
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i];
     calTitle.textContent = `시선 보정 (${i + 1}/5) · ${p.name}`;
@@ -479,7 +414,6 @@ async function runCalibration() {
     calDot.style.top = (p.y * 100) + "%";
     calRing.style.left = (p.x * 100) + "%";
     calRing.style.top = (p.y * 100) + "%";
-
     const buf = [];
     const t0 = performance.now();
     await new Promise(resolve => {
@@ -492,15 +426,12 @@ async function runCalibration() {
       }
       tick();
     });
-
     const avg = buf.length
       ? buf.reduce((a, b) => ({ x: a.x + b.x / buf.length, y: a.y + b.y / buf.length }), { x: 0, y: 0 })
       : { x: rawGaze.x, y: rawGaze.y };
     samples.push(avg);
   }
-
-  cal.cx = samples[0].x;
-  cal.cy = samples[0].y;
+  cal.cx = samples[0].x; cal.cy = samples[0].y;
   cal.minX = Math.min(samples[1].x, samples[2].x);
   cal.maxX = Math.max(samples[1].x, samples[2].x);
   cal.minY = Math.min(samples[3].y, samples[4].y);
@@ -513,9 +444,8 @@ async function runCalibration() {
 function startGame() {
   mode = "playing";
   score = 0; lives = 3; bombs = 2; invuln = 0;
-  bullets = []; enemies = []; particles = [];
-  player.x = W / 2; player.y = H * 0.72;
-  player.tx = player.x; player.ty = player.y;
+  enemies = []; beams = []; particles = []; lockedEnemy = null;
+  gazeScreen.x = CX; gazeScreen.y = CY;
   startTime = performance.now();
   startOverlay.style.display = "none";
   overOverlay.style.display = "none";
@@ -541,70 +471,84 @@ function gameOver() {
   bombBar.style.display = "none";
 }
 
+// Spawn enemies from ALL 8 directions (360° around the center ship!)
 function spawnEnemy() {
-  if (wave === 1) {
-    // Horizontal sweep meteors
-    enemies.push({
-      type: "meteor", x: Math.random() * (W - 64) + 32, y: -30,
-      vx: (Math.random() - 0.5) * 1.4, vy: 2.3 + Math.random() * 1.4,
-      r: 20, hp: 1, color: "#fb7185"
-    });
-  } else if (wave === 2) {
-    // Side-to-side dart ships forcing vertical dodge
-    const fromLeft = Math.random() < 0.5;
-    enemies.push({
-      type: "dart", x: fromLeft ? -28 : W + 28, y: 120 + Math.random() * (H * 0.65),
-      vx: fromLeft ? 3.2 : -3.2, vy: (Math.random() - 0.5) * 0.8,
-      r: 18, hp: 1, color: "#f97316"
-    });
-  } else if (wave === 3) {
-    // Orbiting enemy encouraging circular eye motion
-    enemies.push({
-      type: "orbit", angle: Math.random() * Math.PI * 2,
-      cx: W / 2, cy: H * 0.44, radius: Math.min(W, H) * (0.24 + Math.random() * 0.14),
-      x: W / 2, y: -30, r: 22, hp: 2, color: "#a855f7",
-      speed: (Math.random() < 0.5 ? 1 : -1) * 0.032, life: 0
-    });
-  } else {
-    // Near-far zoom asteroid
-    enemies.push({
-      type: "zoom", x: Math.random() * (W - 80) + 40, y: 90 + Math.random() * (H * 0.52),
-      vx: 0, vy: 0.45, r: 8, maxR: 42, hp: 2, color: "#facc15"
-    });
-  }
+  const dirs = [
+    { name: "위",    angle: -Math.PI / 2, color: "#38bdf8" },
+    { name: "아래",  angle:  Math.PI / 2, color: "#f97316" },
+    { name: "왼쪽",  angle:  Math.PI,     color: "#fb7185" },
+    { name: "오른쪽",angle:  0,           color: "#4ade80" },
+    { name: "좌상",  angle: -Math.PI * 0.75, color: "#a855f7" },
+    { name: "우상",  angle: -Math.PI * 0.25, color: "#facc15" },
+    { name: "좌하",  angle:  Math.PI * 0.75, color: "#ec4899" },
+    { name: "우하",  angle:  Math.PI * 0.25, color: "#2dd4bf" }
+  ];
+  const pick = dirs[Math.floor(Math.random() * dirs.length)];
+  const dist = Math.hypot(W, H) * 0.54;
+  const ex = CX + Math.cos(pick.angle) * dist;
+  const ey = CY + Math.sin(pick.angle) * dist;
+  const speed = 52 + Math.min(40, elapsed * 0.45); // gentle & steady so you have time to look!
+  const dx = CX - ex, dy = CY - ey;
+  const d = Math.hypot(dx, dy);
+
+  enemies.push({
+    x: ex, y: ey,
+    vx: (dx / d) * speed,
+    vy: (dy / d) * speed,
+    angle: pick.angle,
+    r: 23,
+    color: pick.color,
+    lockProgress: 0 // 0 -> 1.0 (requires REAL gaze looking at this direction!)
+  });
 }
 
-function drawShip(x, y) {
+function drawCenterShip(angle) {
   ctx.save();
-  ctx.translate(x, y);
-  if (invuln > 0 && Math.floor(invuln * 10) % 2 === 0) ctx.globalAlpha = 0.4;
+  ctx.translate(CX, CY);
+
+  // Subtle radar rings around center ship (visual anchor for eye exercises)
+  ctx.strokeStyle = "rgba(56, 189, 248, 0.14)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(0, 0, Math.min(W, H) * 0.22, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, Math.min(W, H) * 0.40, 0, Math.PI * 2); ctx.stroke();
+
+  if (invuln > 0 && Math.floor(invuln * 10) % 2 === 0) ctx.globalAlpha = 0.45;
+  ctx.rotate(angle + Math.PI / 2);
 
   // Thruster glow
   ctx.fillStyle = "rgba(56, 189, 248, 0.7)";
   ctx.beginPath();
-  ctx.moveTo(-7, 16); ctx.lineTo(0, 28 + Math.random() * 8); ctx.lineTo(7, 16);
+  ctx.moveTo(-7, 16); ctx.lineTo(0, 26 + Math.random() * 6); ctx.lineTo(7, 16);
   ctx.closePath(); ctx.fill();
 
-  // Retro Galaga-inspired sleek fighter
+  // Retro sleek Galaga fighter rotating 360° in center
   ctx.fillStyle = "#f8fafc";
   ctx.beginPath();
-  ctx.moveTo(0, -24); ctx.lineTo(18, 16); ctx.lineTo(6, 11);
-  ctx.lineTo(0, 18); ctx.lineTo(-6, 11); ctx.lineTo(-18, 16);
+  ctx.moveTo(0, -26); ctx.lineTo(20, 16); ctx.lineTo(7, 11);
+  ctx.lineTo(0, 18); ctx.lineTo(-7, 11); ctx.lineTo(-20, 16);
   ctx.closePath(); ctx.fill();
 
   ctx.fillStyle = "#38bdf8";
   ctx.beginPath();
-  ctx.moveTo(0, -14); ctx.lineTo(6, 4); ctx.lineTo(-6, 4);
+  ctx.moveTo(0, -15); ctx.lineTo(7, 5); ctx.lineTo(-7, 5);
   ctx.closePath(); ctx.fill();
 
   ctx.strokeStyle = "#fb7185";
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(-14, 12); ctx.lineTo(-14, 2);
-  ctx.moveTo(14, 12); ctx.lineTo(14, 2);
+  ctx.moveTo(-15, 13); ctx.lineTo(-15, 2);
+  ctx.moveTo(15, 13); ctx.lineTo(15, 2);
   ctx.stroke();
 
   ctx.restore();
+}
+
+// Compute smallest angular difference in [-PI, PI]
+function angleDiff(a, b) {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return Math.abs(d);
 }
 
 let lastT = performance.now();
@@ -612,145 +556,108 @@ function loop(now) {
   const dt = Math.min(0.05, (now - lastT) / 1000);
   lastT = now;
 
-  // Clear deep space
   ctx.fillStyle = "#050816";
   ctx.fillRect(0, 0, W, H);
 
-  // Moving stars
-  ctx.fillStyle = "rgba(226, 232, 240, 0.85)";
   for (const s of stars) {
-    s.y += s.s * (mode === "playing" ? 1.5 : 0.6);
-    if (s.y > H) { s.y = -4; s.x = Math.random() * W; }
+    ctx.fillStyle = `rgba(226, 232, 240, ${s.a})`;
     ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
   }
 
   if (mode === "playing") {
     processCamera();
     elapsed = (now - startTime) / 1000;
-    setWave(elapsed);
     if (invuln > 0) invuln -= dt;
 
-    // Smart Magnetic Target Lock-On: snap fighter smoothly underneath the enemy nearest to your gaze!
-    lockedEnemy = null;
-    if (controlMode === "lockon" && enemies.length > 0) {
-      let bestDist = Infinity;
-      const snapRadius = Math.min(W, H) * 0.62;
-      for (const e of enemies) {
-        const d = Math.hypot(e.x - gazeScreen.x, e.y - gazeScreen.y);
-        if (d < bestDist && d < snapRadius) {
-          bestDist = d;
-          lockedEnemy = e;
-        }
-      }
-      if (!lockedEnemy) {
-        for (const e of enemies) {
-          const d = Math.hypot(e.x - gazeScreen.x, e.y - gazeScreen.y);
-          if (d < bestDist) { bestDist = d; lockedEnemy = e; }
-        }
-      }
-      if (lockedEnemy) {
-        player.tx = Math.max(30, Math.min(W - 30, lockedEnemy.x));
-        player.ty = Math.max(H * 0.35, Math.min(H * 0.85, Math.max(lockedEnemy.y + 150, H * 0.68)));
-      }
+    // Direction vector from CENTER to where your eyes are ACTUALLY looking!
+    const gx = gazeScreen.x - CX;
+    const gy = gazeScreen.y - CY;
+    const gazeDist = Math.hypot(gx, gy);
+    const gazeActive = gazeDist > Math.min(W, H) * 0.11; // dead-zone right in the center
+    const gazeAngle = gazeActive ? Math.atan2(gy, gx) : turretAngle;
+
+    // Rotate center turret smoothly toward gaze direction
+    if (gazeActive) {
+      let da = gazeAngle - turretAngle;
+      while (da > Math.PI) da -= Math.PI * 2;
+      while (da < -Math.PI) da += Math.PI * 2;
+      turretAngle += da * 0.22;
     }
 
-    // Smooth anti-jitter follow with max speed cap so ship NEVER teleports wildly!
-    const smooth = inputMode === "cam" ? (controlMode === "lockon" ? 0.14 : 0.11) : 0.25;
-    let stepX = (player.tx - player.x) * smooth;
-    let stepY = (player.ty - player.y) * smooth;
-    const maxStep = inputMode === "cam" ? 20 : 60;
-    const distStep = Math.hypot(stepX, stepY);
-    if (distStep > maxStep) {
-      stepX = (stepX / distStep) * maxStep;
-      stepY = (stepY / distStep) * maxStep;
-    }
-    player.x += stepX;
-    player.y += stepY;
-
-    // Auto-fire silent lasers
-    fireTimer += dt;
-    if (fireTimer >= 0.22) {
-      fireTimer = 0;
-      bullets.push({ x: player.x - 10, y: player.y - 14, vy: -11 });
-      bullets.push({ x: player.x + 10, y: player.y - 14, vy: -11 });
-    }
-
-    // Spawn enemies
+    // Spawn enemies from random 360° directions
     spawnTimer += dt;
-    const rate = Math.max(0.55, 1.15 - Math.min(0.45, elapsed * 0.006));
-    if (spawnTimer >= rate) {
+    const spawnInterval = Math.max(1.15, 2.0 - Math.min(0.65, elapsed * 0.008));
+    if (spawnTimer >= spawnInterval && enemies.length < 5) {
       spawnTimer = 0;
       spawnEnemy();
     }
 
-    // Subtle gaze crosshair ring (shows roughly where your eyes are looking)
-    ctx.strokeStyle = controlMode === "lockon" ? "rgba(250, 204, 21, 0.36)" : "rgba(56, 189, 248, 0.32)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(gazeScreen.x, gazeScreen.y, 24, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Draw golden dashed lock-on beam & corner brackets on the locked enemy!
-    if (lockedEnemy) {
+    // Draw subtle gaze direction cone from center so user SEES exactly where their eyes are aiming!
+    if (gazeActive) {
       ctx.save();
-      ctx.setLineDash([6, 6]);
-      ctx.strokeStyle = "rgba(250, 204, 21, 0.55)";
-      ctx.lineWidth = 2;
+      ctx.translate(CX, CY);
+      ctx.fillStyle = "rgba(250, 204, 21, 0.09)";
       ctx.beginPath();
-      ctx.moveTo(player.x, player.y - 22);
-      ctx.lineTo(lockedEnemy.x, lockedEnemy.y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      const rr = lockedEnemy.r + 12;
-      ctx.translate(lockedEnemy.x, lockedEnemy.y);
-      ctx.strokeStyle = "#facc15";
-      ctx.lineWidth = 3;
-      const bLen = 10;
-      for (const sx of [-1, 1]) {
-        for (const sy of [-1, 1]) {
-          ctx.beginPath();
-          ctx.moveTo(sx * rr, sy * (rr - bLen));
-          ctx.lineTo(sx * rr, sy * rr);
-          ctx.lineTo(sx * (rr - bLen), sy * rr);
-          ctx.stroke();
-        }
-      }
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, Math.hypot(W, H) * 0.55, gazeAngle - 0.52, gazeAngle + 0.52);
+      ctx.closePath();
+      ctx.fill();
       ctx.restore();
     }
 
-    // Bullets
-    ctx.fillStyle = "#38bdf8";
-    for (let i = bullets.length - 1; i >= 0; i--) {
-      const b = bullets[i];
-      b.y += b.vy;
-      ctx.fillRect(b.x - 2, b.y - 8, 4, 16);
-      if (b.y < -20) bullets.splice(i, 1);
+    // STRICT directional lock-on: ONLY locks enemies within ±35° of your REAL gaze!
+    // Opposite side NEVER locks or gets shot!
+    lockedEnemy = null;
+    if (gazeActive) {
+      let bestScore = Infinity;
+      const maxAngle = 0.62; // ~35 degrees half-cone
+      for (const e of enemies) {
+        const eAngle = Math.atan2(e.y - CY, e.x - CX);
+        const ad = angleDiff(gazeAngle, eAngle);
+        if (ad <= maxAngle) {
+          const d = Math.hypot(e.x - CX, e.y - CY);
+          const sc = ad * 400 + d * 0.25;
+          if (sc < bestScore) {
+            bestScore = sc;
+            lockedEnemy = e;
+          }
+        }
+      }
     }
 
-    // Enemies
+    // Update enemies
     for (let i = enemies.length - 1; i >= 0; i--) {
       const e = enemies[i];
-      if (e.type === "orbit") {
-        e.angle += e.speed;
-        e.x = e.cx + Math.cos(e.angle) * e.radius;
-        e.y = e.cy + Math.sin(e.angle) * e.radius;
-        e.life += dt;
-        if (e.life > 7.5) { enemies.splice(i, 1); continue; }
-      } else if (e.type === "zoom") {
-        e.r += dt * 11;
-        e.y += e.vy;
-        if (e.r >= e.maxR) {
-          spawnParticles(e.x, e.y, e.color, 10);
+      e.x += e.vx * dt;
+      e.y += e.vy * dt;
+
+      // Charge lock-on gauge ONLY when your eyes are truly looking at this enemy's direction!
+      if (e === lockedEnemy) {
+        e.lockProgress = Math.min(1, e.lockProgress + dt / 0.26);
+        if (e.lockProgress >= 1) {
+          // FIRE LASER BEAM from center turret and destroy!
+          beams.push({ x1: CX, y1: CY, x2: e.x, y2: e.y, life: 0.22, color: e.color });
+          spawnParticles(e.x, e.y, e.color, 18);
+          score += 20;
+          updateHud();
           enemies.splice(i, 1);
           continue;
         }
       } else {
-        e.x += e.vx;
-        e.y += e.vy;
-        if (e.y > H + 50 || e.x < -60 || e.x > W + 60) {
-          enemies.splice(i, 1); continue;
+        e.lockProgress = Math.max(0, e.lockProgress - dt * 1.8);
+      }
+
+      // Check collision with center ship
+      if (Math.hypot(e.x - CX, e.y - CY) < e.r + 22) {
+        if (invuln <= 0) {
+          lives--;
+          invuln = 1.6;
+          spawnParticles(CX, CY, "#fb7185", 20);
+          updateHud();
+          if (lives <= 0) gameOver();
         }
+        enemies.splice(i, 1);
+        continue;
       }
 
       // Draw enemy
@@ -758,52 +665,49 @@ function loop(now) {
       ctx.translate(e.x, e.y);
       ctx.fillStyle = e.color;
       ctx.shadowColor = e.color;
-      ctx.shadowBlur = 12;
-      ctx.beginPath();
-      ctx.arc(0, 0, e.r, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.shadowBlur = e === lockedEnemy ? 20 : 10;
+      ctx.beginPath(); ctx.arc(0, 0, e.r, 0, Math.PI * 2); ctx.fill();
       ctx.shadowBlur = 0;
       ctx.fillStyle = "rgba(255,255,255,0.65)";
-      ctx.beginPath();
-      ctx.arc(-e.r * 0.3, -e.r * 0.3, e.r * 0.25, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.arc(-e.r * 0.28, -e.r * 0.28, e.r * 0.25, 0, Math.PI * 2); ctx.fill();
+
+      // Golden lock-on charge ring!
+      if (e.lockProgress > 0) {
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.r + 9, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * e.lockProgress);
+        ctx.stroke();
+      }
       ctx.restore();
-
-      // Bullet hits
-      let hit = false;
-      for (let j = bullets.length - 1; j >= 0; j--) {
-        const b = bullets[j];
-        if (Math.hypot(b.x - e.x, b.y - e.y) < e.r + 8) {
-          bullets.splice(j, 1);
-          e.hp--;
-          spawnParticles(b.x, b.y, e.color, 5);
-          if (e.hp <= 0) {
-            score += e.type === "orbit" ? 30 : 15;
-            updateHud();
-            spawnParticles(e.x, e.y, e.color, 14);
-            enemies.splice(i, 1);
-            hit = true;
-            break;
-          }
-        }
-      }
-      if (hit) continue;
-
-      // Player collision (forgiving hitbox)
-      if (invuln <= 0 && Math.hypot(player.x - e.x, player.y - e.y) < e.r + 10) {
-        lives--;
-        invuln = 1.6;
-        spawnParticles(player.x, player.y, "#fb7185", 18);
-        enemies.splice(i, 1);
-        updateHud();
-        if (lives <= 0) gameOver();
-      }
     }
 
-    drawShip(player.x, player.y);
+    // Active laser beams
+    for (let i = beams.length - 1; i >= 0; i--) {
+      const b = beams[i];
+      b.life -= dt;
+      if (b.life <= 0) { beams.splice(i, 1); continue; }
+      ctx.save();
+      ctx.globalAlpha = b.life / 0.22;
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke();
+      ctx.restore();
+    }
+
+    // Subtle gaze point dot
+    ctx.strokeStyle = gazeActive ? "rgba(250, 204, 21, 0.72)" : "rgba(148, 163, 184, 0.35)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(gazeScreen.x, gazeScreen.y, 16, 0, Math.PI * 2);
+    ctx.stroke();
+
+    drawCenterShip(turretAngle);
   }
 
-  // Particles
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
     p.x += p.vx; p.y += p.vy; p.life -= dt * 2.2;
@@ -821,12 +725,8 @@ requestAnimationFrame(loop);
 // Touch / mouse fallback control
 function setPointer(clientX, clientY) {
   if (inputMode === "touch" && mode === "playing") {
-    gazeScreen.x = Math.max(24, Math.min(W - 24, clientX));
-    gazeScreen.y = Math.max(70, Math.min(H - 60, clientY));
-    if (controlMode === "free") {
-      player.tx = gazeScreen.x;
-      player.ty = gazeScreen.y;
-    }
+    gazeScreen.x = Math.max(16, Math.min(W - 16, clientX));
+    gazeScreen.y = Math.max(16, Math.min(H - 16, clientY));
   }
 }
 canvas.addEventListener("pointermove", e => setPointer(e.clientX, e.clientY));
@@ -840,7 +740,6 @@ canvas.addEventListener("touchend", () => {
 });
 window.addEventListener("keydown", e => { if (e.code === "Space") triggerBomb(); });
 
-// Buttons
 document.getElementById("startCamBtn").addEventListener("click", async () => {
   inputMode = "cam";
   statusMsg.textContent = "전면 카메라와 홍채 인식 모델을 불러오는 중...";
@@ -879,7 +778,7 @@ document.getElementById("startCamBtn").addEventListener("click", async () => {
     statusMsg.textContent = "";
     await runCalibration();
   } catch (err) {
-    statusMsg.innerHTML = "카메라를 열 수 없어요.<br>※ 꼭 <b>https:// 주소</b>(예: Netlify Drop·GitHub Pages)로 열어 주세요!";
+    statusMsg.innerHTML = "카메라를 열 수 없어요.<br>※ 꼭 <b>https:// 주소</b>로 열어 주세요!";
   }
 });
 
@@ -887,23 +786,6 @@ document.getElementById("startTouchBtn").addEventListener("click", () => {
   inputMode = "touch";
   camWrap.style.display = "none";
   startGame();
-});
-
-document.getElementById("retryBtn").addEventListener("click", () => startGame());
-document.getElementById("modeBtn").addEventListener("click", (e) => {
-  controlMode = controlMode === "lockon" ? "free" : "lockon";
-  const btn = e.currentTarget;
-  if (controlMode === "lockon") {
-    btn.textContent = "🎯 락온";
-    btn.style.background = "#facc15";
-    btn.style.color = "#050816";
-    faceStatus.textContent = "스마트 락온 모드";
-  } else {
-    btn.textContent = "✈️ 자유";
-    btn.style.background = "#38bdf8";
-    btn.style.color = "#050816";
-    faceStatus.textContent = "자유 추적 모드";
-  }
 });
 
 document.querySelectorAll(".sensBtn").forEach(btn => {
@@ -919,13 +801,12 @@ document.querySelectorAll(".sensBtn").forEach(btn => {
 });
 
 document.getElementById("recenterBtn").addEventListener("click", () => {
-  cal.cx = rawGaze.x;
-  cal.cy = rawGaze.y;
-  player.tx = W / 2;
-  player.ty = H * 0.72;
+  cal.cx = rawGaze.x; cal.cy = rawGaze.y;
+  gazeScreen.x = CX; gazeScreen.y = CY;
   faceStatus.textContent = "정면 재설정 완료!";
 });
 
+document.getElementById("retryBtn").addEventListener("click", () => startGame());
 document.getElementById("recalBtn").addEventListener("click", () => {
   if (inputMode === "cam" && faceLandmarker) runCalibration();
   else startGame();
